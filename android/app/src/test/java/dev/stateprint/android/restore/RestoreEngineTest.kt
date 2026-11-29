@@ -164,4 +164,26 @@ class RestoreEngineTest {
     assertEquals(RestoreOperationStatus.CONFLICT_DETECTED, session.operations.first().executionResult)
     assertEquals("1.5", backend.settingsStore[SettingNamespace.GLOBAL to "window_animation_scale"])
   }
+
+  @Test
+  fun presetRestorePlanAppliesSnappyUiSafelyWithSafetySnapshot() = runTest {
+    val backend = FakePrivilegedBackend()
+    val snapRepo = InMemorySnapshotRepository()
+    val histRepo = InMemoryHistoryRepository()
+    val rstRepo = InMemoryRestoreRepository()
+    val snapMgr = SnapshotManager(backend, snapRepo, histRepo, "1.0") { profile() }
+
+    val planner = RestorePlanner(backend) { profile() }
+    val plan = planner.buildPresetPlan("snappy_ui")
+    val verifiedPlan = planner.consumeVerifiedPlan(plan.planId, plan.confirmationToken)
+
+    val executor = RestoreExecutor(backend, snapMgr, rstRepo, histRepo)
+    val session = executor.execute(verifiedPlan)
+
+    assertEquals(RestoreSessionStatus.COMPLETED, session.status)
+    assertNotNull(session.safetySnapshotId)
+    assertEquals("0.5", backend.settingsStore[SettingNamespace.GLOBAL to "window_animation_scale"])
+    assertEquals("0.5", backend.settingsStore[SettingNamespace.GLOBAL to "transition_animation_scale"])
+    assertEquals("0.5", backend.settingsStore[SettingNamespace.GLOBAL to "animator_duration_scale"])
+  }
 }

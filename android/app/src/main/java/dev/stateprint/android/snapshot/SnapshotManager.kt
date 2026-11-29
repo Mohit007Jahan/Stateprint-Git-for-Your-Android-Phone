@@ -155,4 +155,23 @@ class SnapshotManager(
     }
     return deleted
   }
+
+  suspend fun pruneSafetySnapshots(keepLatestCount: Int = 3): Int {
+    val pruned = snapshotRepository.pruneSafetySnapshots(keepLatestCount)
+    if (pruned > 0) {
+      historyRepository.recordActivity(
+          ActivityRecord(
+              id = "act-${UUID.randomUUID()}",
+              timestamp = System.currentTimeMillis(),
+              type = ActivityType.SNAPSHOT_DELETED,
+              title = "Pruned $pruned old safety snapshot(s)",
+              status = "COMPLETED",
+              relatedSnapshotId = null,
+              relatedSessionId = null,
+              details = "Kept newest ${keepLatestCount.coerceAtLeast(1)} pre-restore safety snapshot(s); user snapshots preserved",
+          )
+      )
+    }
+    return pruned
+  }
 }

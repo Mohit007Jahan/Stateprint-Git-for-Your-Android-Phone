@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { FlatList, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+import { FlatList, Pressable, Share, StyleSheet, Text, TextInput, View } from 'react-native';
 import { useFocusEffect, type CompositeScreenProps } from '@react-navigation/native';
 import type { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
@@ -93,14 +93,17 @@ export function CompareScreen({ route, navigation }: Props): React.JSX.Element {
 
   const runComparison = async () => {
     if (!snapshotAId || !snapshotBId) {
-      setErrorMsg('Select both Snapshot A (baseline) and Snapshot B (target).');
+      setErrorMsg('Select both Snapshot A (baseline) and a Target (Snapshot B or Live Device).');
       return;
     }
     setComparing(true);
     setErrorMsg(null);
-    setComparePair(snapshotAId, snapshotBId);
+    setComparePair(snapshotAId, snapshotBId === 'LIVE_DEVICE' ? null : snapshotBId);
     try {
-      const res = await stateprintBridge.compareSnapshots(snapshotAId, snapshotBId);
+      const res =
+        snapshotBId === 'LIVE_DEVICE'
+          ? await stateprintBridge.compareSnapshotWithLive(snapshotAId)
+          : await stateprintBridge.compareSnapshots(snapshotAId, snapshotBId);
       setReport(res);
     } catch (err) {
       setErrorMsg(normalizeBridgeError(err).userFriendlyMessage);
@@ -108,6 +111,34 @@ export function CompareScreen({ route, navigation }: Props): React.JSX.Element {
       setComparing(false);
     }
   };
+
+  const handleShareMarkdown = async () => {
+    if (!report) return;
+    try {
+      const md = await stateprintBridge.exportMarkdownDiff(
+        report.snapshotAId,
+        report.snapshotBId,
+      );
+      await Share.share({
+        title: `Stateprint Diff: ${report.snapshotAName} vs ${report.snapshotBName}`,
+        message: md,
+      });
+    } catch (err) {
+      setErrorMsg(normalizeBridgeError(err).userFriendlyMessage);
+    }
+  };
+
+  const restorableChangedIds = useMemo(() => {
+    if (!report) return [] as string[];
+    return report.entries
+      .filter(
+        (e) =>
+          e.restorable &&
+          e.category === 'SYSTEM_SETTINGS' &&
+          (e.changeType === 'MODIFIED' || e.changeType === 'REMOVED' || e.changeType === 'ADDED'),
+      )
+      .map((e) => e.recordIdentifier);
+  }, [report]);
 
   const filteredEntries = useMemo(() => {
     if (!report) return [] as readonly DiffEntry[];
@@ -141,12 +172,12 @@ export function CompareScreen({ route, navigation }: Props): React.JSX.Element {
     );
   }
 
-  if (snapshots.length < 2) {
+  if (snapshots.length === 0) {
     return (
       <ScreenContainer>
         <EmptyStateView
-          title="Need at least two snapshots"
-          description="Create two snapshots (for example, before and after modifying a setting) to compare configurations."
+          title="Need at least one snapshot"
+          description="Create at least one snapshot to compare against your Live Device (git status) or compare two saved snapshots."
           actionTitle="Create Snapshot"
           onAction={() => navigation.navigate('CreateSnapshot')}
         />
@@ -190,9 +221,33 @@ export function CompareScreen({ route, navigation }: Props): React.JSX.Element {
         </View>
 
         <Text style={[typography.label, { color: colors.textMuted, marginTop: spacing.md }]}>
-          SNAPSHOT B (NEWER / CURRENT)
+          TARGET B (NEWER SNAPSHOT OR LIVE PHONE)
         </Text>
         <View style={styles.chipWrap}>
+          <Pressable
+            key="b-live"
+            onPress={() => setSnapshotBId('LIVE_DEVICE')}
+            style={[
+              styles.chip,
+              {
+                borderColor: snapshotBId === 'LIVE_DEVICE' ? colors.success : colors.borderStrong,
+                backgroundColor:
+                  snapshotBId === 'LIVE_DEVICE' ? colors.successSubtle : colors.surfaceElevated,
+              },
+            ]}
+          >
+            <Text
+              style={[
+                typography.caption,
+                {
+                  color: snapshotBId === 'LIVE_DEVICE' ? colors.success : colors.textPrimary,
+                  fontWeight: '700',
+                },
+              ]}
+            >
+              Live Phone (git status)
+            </Text>
+          </Pressable>
           {snapshots.map((s) => {
             const active = snapshotBId === s.id;
             return (
@@ -247,6 +302,26 @@ export function CompareScreen({ route, navigation }: Props): React.JSX.Element {
               {report.summary.removed} · Unchanged: {report.summary.unchanged} · Unsupported:{' '}
               {report.summary.unsupported}
             </Text>
+            <View style={styles.actionRow}>
+              <ActionButton
+                title="Share Markdown Diff"
+                variant="secondary"
+                onPress={handleShareMarkdown}
+                style={styles.flex1}
+              />
+              {restorableChangedIds.length > 0 ? (
+                <ActionButton
+                  title={`Revert ${restorableChangedIds.length} to A`}
+                  onPress={() =>
+                    navigation.navigate('RestorePreview', {
+                      snapshotId: report.snapshotAId,
+                      preselectedSettingIds: restorableChangedIds,
+                    })
+                  }
+                  style={styles.flex1}
+                />
+              ) : null}
+            </View>
           </Card>
 
           <Card>
@@ -437,6 +512,8 @@ const styles = StyleSheet.create({
     paddingVertical: spacing.xs + 2,
   },
   mtMd: { marginTop: spacing.md },
+  actionRow: { flexDirection: 'row', gap: spacing.sm, marginTop: spacing.md },
+  flex1: { flex: 1 },
   rowBetween: {
     flexDirection: 'row',
     alignItems: 'center',

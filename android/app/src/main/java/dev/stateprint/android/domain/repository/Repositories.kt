@@ -79,6 +79,8 @@ interface SnapshotRepository {
 
   suspend fun deleteSnapshot(snapshotId: String): Boolean
 
+  suspend fun pruneSafetySnapshots(keepLatestCount: Int): Int = 0
+
   fun observeSnapshots(): Flow<List<Snapshot>>
 }
 

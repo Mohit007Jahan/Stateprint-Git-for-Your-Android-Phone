@@ -194,6 +194,19 @@ export interface PackageRecord {
   readonly protectedPackage: boolean;
   readonly protectionReason?: string;
   readonly captureStatus: CaptureStatus;
+  readonly grantedDangerousPermissions?: readonly string[];
+}
+
+export interface ExtendedTelemetry {
+  readonly schemaVersion: number;
+  readonly buildFingerprint: string;
+  readonly securityPatch: string;
+  readonly androidRelease: string;
+  readonly sdkLevel: number;
+  readonly defaultLauncher: string;
+  readonly defaultBrowser: string;
+  readonly enabledInputMethods: string;
+  readonly enabledAccessibilityServices: string;
 }
 
 export interface PackageInventoryPage {
@@ -239,6 +252,8 @@ export interface SnapshotSummary {
   readonly tags: readonly string[];
   readonly categoryCoverage: readonly CategoryCoverage[];
   readonly createdByRestoreSessionId: string | null;
+  readonly deviceSdkLevel?: number;
+  readonly androidRelease?: string;
 }
 
 export interface SnapshotDetail {

@@ -120,5 +120,47 @@ class DiffEngineTest {
     val appOpDiff =
         report.entries.first { it.recordIdentifier == "org.example.notes:POST_NOTIFICATION" }
     assertFalse(appOpDiff.restorable)
+
+    val markdown = engine.formatMarkdownChangelog(report)
+    assertTrue(markdown.contains("# Stateprint Diff Changelog"))
+    assertTrue(markdown.contains("settings.global.window_animation_scale"))
+  }
+
+  @Test
+  fun detectsDangerousPermissionGrantChangesOnExistingPackage() = runTest {
+    val backend = FakePrivilegedBackend()
+    val mgr =
+        SnapshotManager(backend, InMemorySnapshotRepository(), InMemoryHistoryRepository(), "1.0") {
+          profile()
+        }
+    val before =
+        mgr.createSnapshot(
+            "BeforePerm",
+            "",
+            setOf(SnapshotCategory.PACKAGES),
+            emptyList(),
+            emptyList(),
+        )
+    backend.packagesList[0] =
+        backend.packagesList[0].copy(
+            grantedDangerousPermissions = listOf("ACCESS_BACKGROUND_LOCATION", "CAMERA")
+        )
+    val after =
+        mgr.createSnapshot(
+            "AfterPerm",
+            "",
+            setOf(SnapshotCategory.PACKAGES),
+            emptyList(),
+            emptyList(),
+        )
+
+    val report = engine.compare(before, after)
+    assertEquals(1, report.summary.modified)
+    assertTrue(
+        report.entries
+            .first { it.recordIdentifier == backend.packagesList[0].packageName }
+            .currentValue!!
+            .contains("ACCESS_BACKGROUND_LOCATION")
+    )
   }
 }

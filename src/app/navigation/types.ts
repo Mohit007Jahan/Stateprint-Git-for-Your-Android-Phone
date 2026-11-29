@@ -23,7 +23,11 @@ export type RootStackParamList = {
     tags: string[];
   };
   SnapshotDetail: { snapshotId: string };
-  RestorePreview: { snapshotId: string };
+  RestorePreview: {
+    snapshotId?: string;
+    presetId?: string;
+    preselectedSettingIds?: readonly string[];
+  };
   RestoreExecution: {
     planId: string;
     confirmationToken: string;
@@ -34,5 +38,6 @@ export type RootStackParamList = {
   ExportImport: { snapshotId?: string } | undefined;
   Privacy: undefined;
   Diagnostics: undefined;
+  UserGuide: undefined;
   AboutLicenses: undefined;
 };

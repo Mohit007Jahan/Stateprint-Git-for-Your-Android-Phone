@@ -107,6 +107,11 @@ interface SnapshotDao {
     return deleted > 0
   }
 
+  @Query(
+      "SELECT id FROM snapshots WHERE createdByRestoreSessionId IS NOT NULL ORDER BY createdAt DESC"
+  )
+  suspend fun listSafetySnapshotIdsNewestFirst(): List<String>
+
   @Query("DELETE FROM snapshots")
   suspend fun deleteAllSnapshots()
 

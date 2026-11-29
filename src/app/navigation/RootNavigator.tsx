@@ -24,6 +24,7 @@ import { AppOpsScreen } from '../../features/appops/AppOpsScreen';
 import { ExportImportScreen } from '../../features/export/ExportImportScreen';
 import { PrivacyScreen } from '../../features/settings/PrivacyScreen';
 import { DiagnosticsScreen } from '../../features/settings/DiagnosticsScreen';
+import { UserGuideScreen } from '../../features/guide/UserGuideScreen';
 import { AboutLicensesScreen } from '../../features/settings/AboutLicensesScreen';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
@@ -346,6 +347,11 @@ export function RootNavigator(): React.JSX.Element {
           name="Diagnostics"
           component={DiagnosticsScreen}
           options={{ title: 'Diagnostics & Problem Log' }}
+        />
+        <Stack.Screen
+          name="UserGuide"
+          component={UserGuideScreen}
+          options={{ title: 'Complete User Guide' }}
         />
         <Stack.Screen
           name="AboutLicenses"

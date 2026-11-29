@@ -23,13 +23,15 @@ class PackageInspectionBackend(private val context: Context?) {
     if (cached != null && now - cached.first < 10_000L) {
       return cached.second
     }
-    val flags = PackageManager.MATCH_DISABLED_COMPONENTS.toLong()
+    val flags = (PackageManager.MATCH_DISABLED_COMPONENTS or PackageManager.GET_PERMISSIONS).toLong()
     val installed =
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
           pm.getInstalledPackages(PackageManager.PackageInfoFlags.of(flags))
         } else {
           @Suppress("DEPRECATION")
-          pm.getInstalledPackages(PackageManager.MATCH_DISABLED_COMPONENTS)
+          pm.getInstalledPackages(
+              PackageManager.MATCH_DISABLED_COMPONENTS or PackageManager.GET_PERMISSIONS
+          )
         }
     val sorted = installed.sortedBy { it.packageName }
     cachedInventory = now to sorted
@@ -116,6 +118,7 @@ class PackageInspectionBackend(private val context: Context?) {
                   isActiveAccessibilityService =
                       activeAccessibility.any { it.startsWith("${pkgInfo.packageName}/") },
               )
+          val grantedDangerous = extractGrantedDangerousPermissions(pkgInfo)
           PackageRecord(
               packageName = pkgInfo.packageName,
               label = label,
@@ -127,6 +130,7 @@ class PackageInspectionBackend(private val context: Context?) {
               protectedPackage = protection.protectedPackage,
               protectionReason = protection.reason,
               captureStatus = CaptureStatus.CAPTURED,
+              grantedDangerousPermissions = grantedDangerous,
           )
         }
 
@@ -137,6 +141,71 @@ class PackageInspectionBackend(private val context: Context?) {
         complete = nextCursor == null,
         warning = null,
     )
+  }
+
+  private fun extractGrantedDangerousPermissions(pkgInfo: PackageInfo): List<String> {
+    val req = pkgInfo.requestedPermissions ?: return emptyList()
+    val flags = pkgInfo.requestedPermissionsFlags ?: return emptyList()
+    val out = ArrayList<String>()
+    val count = minOf(req.size, flags.size)
+    for (i in 0 until count) {
+      if ((flags[i] and PackageInfo.REQUESTED_PERMISSION_GRANTED) == 0) continue
+      val p = req[i] ?: continue
+      if (p in TRACKED_DANGEROUS_PERMS) {
+        out.add(p.substringAfterLast('.'))
+      }
+    }
+    return out.sorted()
+  }
+
+  fun collectDeviceRolesSummary(): Map<String, String> {
+    val pm = context?.packageManager
+    val launcher = pm?.let { resolveDefaultLauncher(it) } ?: "Unknown"
+    val browser = pm?.let { resolveDefaultBrowser(it) } ?: "Unknown"
+    val activeImes = readSecureTokens("enabled_input_methods").joinToString(", ").ifEmpty { "None" }
+    val activeAcc = readSecureTokens("enabled_accessibility_services").joinToString(", ").ifEmpty { "None" }
+    return mapOf(
+        "defaultLauncher" to launcher,
+        "defaultBrowser" to browser,
+        "enabledInputMethods" to activeImes,
+        "enabledAccessibilityServices" to activeAcc,
+    )
+  }
+
+  private fun resolveDefaultBrowser(pm: PackageManager): String? {
+    return try {
+      val intent =
+          Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://example.com"))
+              .addCategory(Intent.CATEGORY_BROWSABLE)
+      val resolved =
+          if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            pm.resolveActivity(intent, PackageManager.ResolveInfoFlags.of(0L))
+          } else {
+            @Suppress("DEPRECATION")
+            pm.resolveActivity(intent, 0)
+          }
+      resolved?.activityInfo?.packageName
+    } catch (_: Throwable) {
+      null
+    }
+  }
+
+  companion object {
+    private val TRACKED_DANGEROUS_PERMS =
+        setOf(
+            "android.permission.CAMERA",
+            "android.permission.RECORD_AUDIO",
+            "android.permission.ACCESS_FINE_LOCATION",
+            "android.permission.ACCESS_COARSE_LOCATION",
+            "android.permission.ACCESS_BACKGROUND_LOCATION",
+            "android.permission.READ_CONTACTS",
+            "android.permission.READ_CALL_LOG",
+            "android.permission.READ_SMS",
+            "android.permission.READ_EXTERNAL_STORAGE",
+            "android.permission.READ_MEDIA_IMAGES",
+            "android.permission.POST_NOTIFICATIONS",
+            "android.permission.BODY_SENSORS",
+        )
   }
 
   private fun resolveDefaultLauncher(pm: PackageManager): String? {

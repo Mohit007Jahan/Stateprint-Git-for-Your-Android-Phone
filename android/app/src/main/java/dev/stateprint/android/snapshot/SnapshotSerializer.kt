@@ -48,6 +48,8 @@ object SnapshotSerializer {
     packages
         .sortedBy { it.packageName }
         .forEach { p ->
+          val permsArr = JSONArray()
+          p.grantedDangerousPermissions.sorted().forEach { permsArr.put(it) }
           arr.put(
               JSONObject().apply {
                 put("packageName", p.packageName)
@@ -60,6 +62,9 @@ object SnapshotSerializer {
                 put("protectedPackage", p.protectedPackage)
                 put("protectionReason", p.protectionReason ?: JSONObject.NULL)
                 put("captureStatus", p.captureStatus.name)
+                if (p.grantedDangerousPermissions.isNotEmpty()) {
+                  put("grantedDangerousPermissions", permsArr)
+                }
               }
           )
         }
@@ -153,6 +158,13 @@ object SnapshotSerializer {
     val packages =
         (0 until packagesArr.length()).map { idx ->
           val item = packagesArr.getJSONObject(idx)
+          val permsArr = item.optJSONArray("grantedDangerousPermissions")
+          val perms =
+              if (permsArr != null) {
+                (0 until permsArr.length()).map { permsArr.getString(it) }
+              } else {
+                emptyList()
+              }
           PackageRecord(
               packageName = item.getString("packageName"),
               label = item.getString("label"),
@@ -166,6 +178,7 @@ object SnapshotSerializer {
                   if (item.isNull("protectionReason")) null
                   else item.getString("protectionReason"),
               captureStatus = CaptureStatus.valueOf(item.getString("captureStatus")),
+              grantedDangerousPermissions = perms,
           )
         }
 

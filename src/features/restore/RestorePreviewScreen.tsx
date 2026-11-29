@@ -22,7 +22,7 @@ type Props = NativeStackScreenProps<RootStackParamList, 'RestorePreview'>;
 
 export function RestorePreviewScreen({ route, navigation }: Props): React.JSX.Element {
   const { colors } = useAppTheme();
-  const { snapshotId } = route.params;
+  const { snapshotId, presetId, preselectedSettingIds } = route.params;
   const [plan, setPlan] = useState<RestorePlan | null>(null);
   const [selectedSettingIds, setSelectedSettingIds] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
@@ -33,19 +33,30 @@ export function RestorePreviewScreen({ route, navigation }: Props): React.JSX.El
     setLoading(true);
     setErrorMsg(null);
     try {
-      const res = await stateprintBridge.buildRestorePlan(snapshotId, []);
+      const res = presetId
+        ? await stateprintBridge.buildPresetRestorePlan(presetId)
+        : await stateprintBridge.buildRestorePlan(
+            snapshotId ?? '',
+            preselectedSettingIds ?? [],
+          );
       setPlan(res);
       setSelectedSettingIds(
-          res.entries
-              .filter((e) => e.eligible && e.selectedByDefault)
-              .map((e) => e.settingId),
+        res.entries
+          .filter(
+            (e) =>
+              e.eligible &&
+              (preselectedSettingIds && preselectedSettingIds.length > 0
+                ? preselectedSettingIds.includes(e.settingId)
+                : e.selectedByDefault),
+          )
+          .map((e) => e.settingId),
       );
     } catch (err) {
       setErrorMsg(normalizeBridgeError(err).userFriendlyMessage);
     } finally {
       setLoading(false);
     }
-  }, [snapshotId]);
+  }, [preselectedSettingIds, presetId, snapshotId]);
 
   useEffect(() => {
     loadPlan();
@@ -162,10 +173,12 @@ export function RestorePreviewScreen({ route, navigation }: Props): React.JSX.El
         onPress={async () => {
           setConfirming(true);
           try {
-            const confirmedPlan = await stateprintBridge.buildRestorePlan(
-              snapshotId,
-              selectedSettingIds,
-            );
+            const confirmedPlan = presetId
+              ? await stateprintBridge.buildPresetRestorePlan(presetId)
+              : await stateprintBridge.buildRestorePlan(
+                  snapshotId ?? '',
+                  selectedSettingIds,
+                );
             navigation.replace('RestoreExecution', {
               planId: confirmedPlan.planId,
               confirmationToken: confirmedPlan.confirmationToken,

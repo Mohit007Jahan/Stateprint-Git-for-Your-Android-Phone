@@ -29,15 +29,23 @@ export interface Spec extends TurboModule {
   deleteSnapshot(snapshotId: string): Promise<string>;
   getActivityHistory(limit: number): Promise<string>;
 
-  // Comparison
+  // Comparison & Live Device Diff
   compareSnapshots(snapshotAId: string, snapshotBId: string): Promise<string>;
+  compareSnapshotWithLive(snapshotId: string): Promise<string>;
+  exportMarkdownDiff(snapshotAId: string, snapshotBId: string): Promise<string>;
 
-  // Safe Restore Engine
+  // Safe Restore Engine & Curated Presets
   buildRestorePlan(snapshotId: string, selectionJson: string): Promise<string>;
+  buildPresetRestorePlan(presetId: string): Promise<string>;
   executeRestore(planId: string, confirmationToken: string): Promise<string>;
   getRestoreReport(sessionId: string): Promise<string>;
   getInterruptedRestoreSessions(): Promise<string>;
   cancelOperation(operationId: string): Promise<boolean>;
+
+  // Extended Telemetry, Maintenance & Biometric App Lock
+  getExtendedTelemetry(): Promise<string>;
+  pruneSafetySnapshots(keepLatestCount: number): Promise<string>;
+  authenticateBiometric(reason: string): Promise<boolean>;
 
   // Encrypted Export / Import (Android SAF URIs)
   pickExportDestination(suggestedFileName: string): Promise<string>;

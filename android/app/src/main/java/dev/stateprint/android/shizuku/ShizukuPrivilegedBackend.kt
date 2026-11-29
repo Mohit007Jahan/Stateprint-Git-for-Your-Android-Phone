@@ -235,4 +235,6 @@ class ShizukuPrivilegedBackend(
             message = obj.getString("message"),
         )
       }
+
+  fun collectDeviceRolesSummary(): Map<String, String> = localPackageBackend.collectDeviceRolesSummary()
 }

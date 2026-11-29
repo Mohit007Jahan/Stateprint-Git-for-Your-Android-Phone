@@ -30,7 +30,12 @@
 | System Settings | `settings.system.haptic_feedback_enabled` | Touch vibration feedback (`0` / `1`) | `NORMAL_APP` / `SHELL` | Disabled in MVP | `MODERATE` | Read-only (probed) |
 | System Settings | `settings.system.sound_effects_enabled` | Touch sound effects (`0` / `1`) | `NORMAL_APP` / `SHELL` | Disabled in MVP | `MODERATE` | Read-only (probed) |
 | System Settings | `settings.global.stay_on_while_plugged_in` | Stay awake while charging (`0`–`15`) | `NORMAL_APP` / `SHELL` | Disabled in MVP | `MODERATE` | Read-only (probed) |
-| Applications | `packages.inventory.read` | Installed Package Inventory (Current User) | `NORMAL_APP` (`QUERY_ALL_PACKAGES`) | Read-only | `SAFE_READ` | Implemented (paginated + cached) |
+| System Settings | `settings.system.peak_refresh_rate` | Peak refresh rate (`30`–`240` Hz) | `NORMAL_APP` / `SHELL` | Disabled in MVP | `MODERATE` | Read-only (probed) |
+| System Settings | `settings.system.min_refresh_rate` | Minimum refresh rate (`1`–`240` Hz) | `NORMAL_APP` / `SHELL` | Disabled in MVP | `MODERATE` | Read-only (probed) |
+| System Settings | `settings.secure.night_display_activated` | Night Light active (`0` / `1`) | `NORMAL_APP` / `SHELL` | Disabled in MVP | `MODERATE` | Read-only (probed) |
+| System Settings | `settings.global.private_dns_mode` | Private DNS mode (`off` / `opportunistic` / `hostname`) | `NORMAL_APP` / `SHELL` | Disabled in MVP | `MODERATE` | Read-only (probed) |
+| System Settings | `settings.system.show_touches` | Show taps overlay (`0` / `1`) | `NORMAL_APP` / `SHELL` | Disabled in MVP | `MODERATE` | Read-only (probed) |
+| Applications | `packages.inventory.read` | Installed Package Inventory + Dangerous Permissions | `NORMAL_APP` (`QUERY_ALL_PACKAGES`) | Read-only | `SAFE_READ` | Implemented (paginated + cached) |
 | Applications | `packages.state.disable_or_uninstall` | Disable / Uninstall Packages | `UNSUPPORTED` | `BLOCKED` | `BLOCKED` | Permanently blocked in MVP |
 | AppOps | `appops.inspect.read` | AppOps Inspection (`cmd appops get`) | `SHELL` / `ROOT` | Read-only | `SAFE_READ` | Implemented in `:privileged` |
 | AppOps | `appops.modify` | Modify AppOps Modes | `UNSUPPORTED` | `BLOCKED` | `BLOCKED` | Permanently blocked in MVP |
@@ -42,7 +47,7 @@
 
 | Environment | OS / Platform | Execution Mode | Status |
 | :--- | :--- | :--- | :--- |
-| Jest + RN Testing Library (Host) | Node `v22.12.0` / RN `0.88.1` | Mocked Native Bridge | **Passed** (`4/4` suites, `8/8` tests) |
-| Kotlin JUnit + Coroutines (Host) | JDK `19.0.1` / AGP / Room `2.7.2` | `FakePrivilegedBackend` + In-Memory Repos | **Passed** (`6/6` suites, `25/25` tests) |
+| Jest + RN Testing Library (Host) | Node `v22.12.0` / RN `0.88.1` | Mocked Native Bridge | **Passed** (`4/4` suites, `9/9` tests) |
+| Kotlin JUnit + Coroutines (Host) | JDK `19.0.1` / AGP / Room `2.7.2` | `FakePrivilegedBackend` + In-Memory Repos | **Passed** (`6/6` suites, `27/27` tests) |
 | `pixel_33_avd` Emulator | Android 13 (x86_64) | Blocked by host missing AEHD (`accel: 6`) | Not executed on host |
 | Physical Google Pixel 6 | Android (user device) | Shizuku UID `2000` (`SHELL`) verified; re-verify Snapshot Keystore & Problem Log on updated APK | User device testing |

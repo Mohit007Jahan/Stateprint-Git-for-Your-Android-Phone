@@ -4,6 +4,10 @@ import android.app.Activity
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import androidx.biometric.BiometricManager
+import androidx.biometric.BiometricPrompt
+import androidx.core.content.ContextCompat
+import androidx.fragment.app.FragmentActivity
 import com.facebook.react.bridge.ActivityEventListener
 import com.facebook.react.bridge.BaseActivityEventListener
 import com.facebook.react.bridge.LifecycleEventListener
@@ -134,6 +138,7 @@ class NativeStateprintModule(reactContext: ReactApplicationContext) :
 
   override fun onHostResume() {
     shizukuManager.refreshStatus()
+    scope.launch { shizukuManager.autoConnectIfGranted() }
   }
 
   override fun onHostPause() = Unit
@@ -248,6 +253,28 @@ class NativeStateprintModule(reactContext: ReactApplicationContext) :
       put("tags", tagsArr)
       put("categoryCoverage", covArr)
       put("createdByRestoreSessionId", s.createdByRestoreSessionId ?: JSONObject.NULL)
+      put("deviceSdkLevel", s.deviceProfile.sdkLevel)
+      put("androidRelease", s.deviceProfile.androidRelease)
+    }
+  }
+
+  private fun packageRecordToJson(
+      pkg: dev.stateprint.android.domain.model.PackageRecord
+  ): JSONObject {
+    val permsArr = JSONArray()
+    pkg.grantedDangerousPermissions.forEach { permsArr.put(it) }
+    return JSONObject().apply {
+      put("packageName", pkg.packageName)
+      put("label", pkg.label)
+      put("versionName", pkg.versionName)
+      put("versionCode", pkg.versionCode)
+      put("isSystemApp", pkg.isSystemApp)
+      put("enabled", pkg.enabled)
+      put("installedForCurrentUser", pkg.installedForCurrentUser)
+      put("protectedPackage", pkg.protectedPackage)
+      put("protectionReason", pkg.protectionReason ?: JSONObject.NULL)
+      put("captureStatus", pkg.captureStatus.name)
+      put("grantedDangerousPermissions", permsArr)
     }
   }
 
@@ -274,22 +301,7 @@ class NativeStateprintModule(reactContext: ReactApplicationContext) :
       )
     }
     val pkgsArr = JSONArray()
-    payload?.packages?.forEach { pkg ->
-      pkgsArr.put(
-          JSONObject().apply {
-            put("packageName", pkg.packageName)
-            put("label", pkg.label)
-            put("versionName", pkg.versionName)
-            put("versionCode", pkg.versionCode)
-            put("isSystemApp", pkg.isSystemApp)
-            put("enabled", pkg.enabled)
-            put("installedForCurrentUser", pkg.installedForCurrentUser)
-            put("protectedPackage", pkg.protectedPackage)
-            put("protectionReason", pkg.protectionReason ?: JSONObject.NULL)
-            put("captureStatus", pkg.captureStatus.name)
-          }
-      )
-    }
+    payload?.packages?.forEach { pkg -> pkgsArr.put(packageRecordToJson(pkg)) }
     val opsArr = JSONArray()
     payload?.appOps?.forEach { op ->
       opsArr.put(
@@ -355,6 +367,7 @@ class NativeStateprintModule(reactContext: ReactApplicationContext) :
   override fun getRuntimeStatus(promise: Promise) {
     scope.launch {
       try {
+        shizukuManager.autoConnectIfGranted()
         promise.resolve(runtimeStatusToJson(privilegedBackend.getShizukuStatus()))
       } catch (t: Throwable) {
         rejectMapped(promise, t)
@@ -475,22 +488,7 @@ class NativeStateprintModule(reactContext: ReactApplicationContext) :
                 pageSize.toInt().coerceIn(1, 500),
             )
         val arr = JSONArray()
-        page.packages.forEach { pkg ->
-          arr.put(
-              JSONObject().apply {
-                put("packageName", pkg.packageName)
-                put("label", pkg.label)
-                put("versionName", pkg.versionName)
-                put("versionCode", pkg.versionCode)
-                put("isSystemApp", pkg.isSystemApp)
-                put("enabled", pkg.enabled)
-                put("installedForCurrentUser", pkg.installedForCurrentUser)
-                put("protectedPackage", pkg.protectedPackage)
-                put("protectionReason", pkg.protectionReason ?: JSONObject.NULL)
-                put("captureStatus", pkg.captureStatus.name)
-              }
-          )
-        }
+        page.packages.forEach { pkg -> arr.put(packageRecordToJson(pkg)) }
         promise.resolve(
             JSONObject()
                 .apply {
@@ -699,54 +697,159 @@ class NativeStateprintModule(reactContext: ReactApplicationContext) :
     }
   }
 
+  private fun comparisonReportToJson(
+      report: dev.stateprint.android.domain.model.ComparisonReport
+  ): String {
+    val arr = JSONArray()
+    report.entries.forEach { e ->
+      arr.put(
+          JSONObject().apply {
+            put("id", e.id)
+            put("category", e.category.name)
+            put("recordIdentifier", e.recordIdentifier)
+            put("label", e.label)
+            put("changeType", e.changeType.name)
+            put("previousValue", e.previousValue ?: JSONObject.NULL)
+            put("currentValue", e.currentValue ?: JSONObject.NULL)
+            put("restorable", e.restorable)
+            put("warning", e.warning ?: JSONObject.NULL)
+            put("reason", e.reason ?: JSONObject.NULL)
+          }
+      )
+    }
+    return JSONObject()
+        .apply {
+          put("schemaVersion", report.schemaVersion)
+          put("snapshotAId", report.snapshotAId)
+          put("snapshotBId", report.snapshotBId)
+          put("snapshotAName", report.snapshotAName)
+          put("snapshotBName", report.snapshotBName)
+          put("identical", report.identical)
+          put(
+              "summary",
+              JSONObject().apply {
+                put("added", report.summary.added)
+                put("removed", report.summary.removed)
+                put("modified", report.summary.modified)
+                put("unchanged", report.summary.unchanged)
+                put("unsupported", report.summary.unsupported)
+                put("unknown", report.summary.unknown)
+                put("notCaptured", report.summary.notCaptured)
+              },
+          )
+          put("entries", arr)
+        }
+        .toString()
+  }
+
+  private fun restorePlanToJson(plan: dev.stateprint.android.domain.model.RestorePlan): String {
+    val arr = JSONArray()
+    plan.entries.forEach { e ->
+      arr.put(
+          JSONObject().apply {
+            put("operationId", e.operationId)
+            put("settingId", e.settingId)
+            put("label", e.label)
+            put("namespace", e.namespace.androidName)
+            put("key", e.key)
+            put("currentValue", e.currentValue ?: JSONObject.NULL)
+            put("targetValue", e.targetValue ?: JSONObject.NULL)
+            put("eligible", e.eligible)
+            put("selectedByDefault", e.selectedByDefault)
+            put("conflictDetected", e.conflictDetected)
+            put("reason", e.reason)
+            put("warning", e.warning ?: JSONObject.NULL)
+          }
+      )
+    }
+    return JSONObject()
+        .apply {
+          put("schemaVersion", plan.schemaVersion)
+          put("planId", plan.planId)
+          put("confirmationToken", plan.confirmationToken)
+          put("targetSnapshotId", plan.targetSnapshotId)
+          put("targetSnapshotName", plan.targetSnapshotName)
+          put("compatibleDevice", plan.compatibleDevice)
+          put("compatibilityMessage", plan.compatibilityMessage)
+          put("safetySnapshotRequired", plan.safetySnapshotRequired)
+          put("entries", arr)
+        }
+        .toString()
+  }
+
+  private suspend fun collectTransientLiveSnapshot(
+      categories: Set<SnapshotCategory>,
+      appOpsPackages: List<String>,
+  ): Snapshot {
+    val collector = dev.stateprint.android.snapshot.SnapshotCollector(privilegedBackend)
+    val collected = collector.collect(categories, appOpsPackages)
+    return Snapshot(
+        id = "LIVE_DEVICE",
+        name = "Live Device (${Build.MODEL ?: "Current"})",
+        description = "Transient current-device observation",
+        createdAt = System.currentTimeMillis(),
+        parentSnapshotId = null,
+        parentStatus = dev.stateprint.android.domain.model.ParentLineageStatus.ROOT,
+        deviceProfile = currentDeviceProfile(),
+        schemaVersion = 1,
+        applicationVersion = BuildConfig.VERSION_NAME,
+        complete = collected.complete,
+        snapshotHash = "live",
+        categoryCoverage = collected.coverage,
+        tags = emptyList(),
+        payload = collected.payload,
+    )
+  }
+
   override fun compareSnapshots(snapshotAId: String, snapshotBId: String, promise: Promise) {
     scope.launch {
       try {
         val a = snapshotManager.getSnapshot(snapshotAId)
         val b = snapshotManager.getSnapshot(snapshotBId)
-        val report = diffEngine.compare(a, b)
-        val arr = JSONArray()
-        report.entries.forEach { e ->
-          arr.put(
-              JSONObject().apply {
-                put("id", e.id)
-                put("category", e.category.name)
-                put("recordIdentifier", e.recordIdentifier)
-                put("label", e.label)
-                put("changeType", e.changeType.name)
-                put("previousValue", e.previousValue ?: JSONObject.NULL)
-                put("currentValue", e.currentValue ?: JSONObject.NULL)
-                put("restorable", e.restorable)
-                put("warning", e.warning ?: JSONObject.NULL)
-                put("reason", e.reason ?: JSONObject.NULL)
-              }
-          )
-        }
-        promise.resolve(
-            JSONObject()
-                .apply {
-                  put("schemaVersion", report.schemaVersion)
-                  put("snapshotAId", report.snapshotAId)
-                  put("snapshotBId", report.snapshotBId)
-                  put("snapshotAName", report.snapshotAName)
-                  put("snapshotBName", report.snapshotBName)
-                  put("identical", report.identical)
-                  put(
-                      "summary",
-                      JSONObject().apply {
-                        put("added", report.summary.added)
-                        put("removed", report.summary.removed)
-                        put("modified", report.summary.modified)
-                        put("unchanged", report.summary.unchanged)
-                        put("unsupported", report.summary.unsupported)
-                        put("unknown", report.summary.unknown)
-                        put("notCaptured", report.summary.notCaptured)
-                      },
-                  )
-                  put("entries", arr)
-                }
-                .toString()
-        )
+        promise.resolve(comparisonReportToJson(diffEngine.compare(a, b)))
+      } catch (t: Throwable) {
+        rejectMapped(promise, t)
+      }
+    }
+  }
+
+  override fun compareSnapshotWithLive(snapshotId: String, promise: Promise) {
+    scope.launch {
+      try {
+        val baseline = snapshotManager.getSnapshot(snapshotId)
+        val selectedCats =
+            baseline.categoryCoverage
+                .filter { it.captureStatus != dev.stateprint.android.domain.model.CaptureStatus.NOT_SELECTED }
+                .map { it.category }
+                .toSet()
+                .ifEmpty { setOf(SnapshotCategory.SYSTEM_SETTINGS, SnapshotCategory.PACKAGES) }
+        val appOpsPkgs = baseline.payload?.appOps?.map { it.packageName }?.distinct() ?: emptyList()
+        val live = collectTransientLiveSnapshot(selectedCats, appOpsPkgs)
+        promise.resolve(comparisonReportToJson(diffEngine.compare(baseline, live)))
+      } catch (t: Throwable) {
+        rejectMapped(promise, t)
+      }
+    }
+  }
+
+  override fun exportMarkdownDiff(snapshotAId: String, snapshotBId: String, promise: Promise) {
+    scope.launch {
+      try {
+        val a = snapshotManager.getSnapshot(snapshotAId)
+        val b =
+            if (snapshotBId == "LIVE_DEVICE") {
+              val selectedCats =
+                  a.categoryCoverage
+                      .filter { it.captureStatus != dev.stateprint.android.domain.model.CaptureStatus.NOT_SELECTED }
+                      .map { it.category }
+                      .toSet()
+                      .ifEmpty { setOf(SnapshotCategory.SYSTEM_SETTINGS, SnapshotCategory.PACKAGES) }
+              val appOpsPkgs = a.payload?.appOps?.map { it.packageName }?.distinct() ?: emptyList()
+              collectTransientLiveSnapshot(selectedCats, appOpsPkgs)
+            } else {
+              snapshotManager.getSnapshot(snapshotBId)
+            }
+        promise.resolve(diffEngine.formatMarkdownChangelog(diffEngine.compare(a, b)))
       } catch (t: Throwable) {
         rejectMapped(promise, t)
       }
@@ -760,41 +863,17 @@ class NativeStateprintModule(reactContext: ReactApplicationContext) :
         val selObj = JSONObject(selectionJson)
         val selArr = selObj.optJSONArray("selectedOperationIds") ?: JSONArray()
         val selectedIds = (0 until selArr.length()).map { selArr.getString(it) }.toSet()
-        val plan = restorePlanner.buildPlan(snap, selectedIds)
-        val arr = JSONArray()
-        plan.entries.forEach { e ->
-          arr.put(
-              JSONObject().apply {
-                put("operationId", e.operationId)
-                put("settingId", e.settingId)
-                put("label", e.label)
-                put("namespace", e.namespace.androidName)
-                put("key", e.key)
-                put("currentValue", e.currentValue ?: JSONObject.NULL)
-                put("targetValue", e.targetValue ?: JSONObject.NULL)
-                put("eligible", e.eligible)
-                put("selectedByDefault", e.selectedByDefault)
-                put("conflictDetected", e.conflictDetected)
-                put("reason", e.reason)
-                put("warning", e.warning ?: JSONObject.NULL)
-              }
-          )
-        }
-        promise.resolve(
-            JSONObject()
-                .apply {
-                  put("schemaVersion", plan.schemaVersion)
-                  put("planId", plan.planId)
-                  put("confirmationToken", plan.confirmationToken)
-                  put("targetSnapshotId", plan.targetSnapshotId)
-                  put("targetSnapshotName", plan.targetSnapshotName)
-                  put("compatibleDevice", plan.compatibleDevice)
-                  put("compatibilityMessage", plan.compatibilityMessage)
-                  put("safetySnapshotRequired", plan.safetySnapshotRequired)
-                  put("entries", arr)
-                }
-                .toString()
-        )
+        promise.resolve(restorePlanToJson(restorePlanner.buildPlan(snap, selectedIds)))
+      } catch (t: Throwable) {
+        rejectMapped(promise, t)
+      }
+    }
+  }
+
+  override fun buildPresetRestorePlan(presetId: String, promise: Promise) {
+    scope.launch {
+      try {
+        promise.resolve(restorePlanToJson(restorePlanner.buildPresetPlan(presetId)))
       } catch (t: Throwable) {
         rejectMapped(promise, t)
       }
@@ -1026,6 +1105,7 @@ class NativeStateprintModule(reactContext: ReactApplicationContext) :
                 .apply {
                   put("themeMode", "system")
                   put("onboardingCompleted", false)
+                  put("biometricLockEnabled", false)
                   put("defaultCategories", JSONArray(listOf("SYSTEM_SETTINGS", "PACKAGES")))
                 }
                 .toString()
@@ -1047,6 +1127,104 @@ class NativeStateprintModule(reactContext: ReactApplicationContext) :
       promise.resolve(null)
     } catch (t: Throwable) {
       rejectMapped(promise, t)
+    }
+  }
+
+  override fun getExtendedTelemetry(promise: Promise) {
+    scope.launch {
+      try {
+        val roles = privilegedBackend.collectDeviceRolesSummary()
+        val patch =
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) Build.VERSION.SECURITY_PATCH
+            else "Unknown"
+        promise.resolve(
+            JSONObject()
+                .apply {
+                  put("schemaVersion", 1)
+                  put("buildFingerprint", Build.FINGERPRINT ?: "Unknown")
+                  put("securityPatch", patch)
+                  put("androidRelease", Build.VERSION.RELEASE ?: "Unknown")
+                  put("sdkLevel", Build.VERSION.SDK_INT)
+                  put("defaultLauncher", roles["defaultLauncher"] ?: "Unknown")
+                  put("defaultBrowser", roles["defaultBrowser"] ?: "Unknown")
+                  put("enabledInputMethods", roles["enabledInputMethods"] ?: "None")
+                  put(
+                      "enabledAccessibilityServices",
+                      roles["enabledAccessibilityServices"] ?: "None",
+                  )
+                }
+                .toString()
+        )
+      } catch (t: Throwable) {
+        rejectMapped(promise, t)
+      }
+    }
+  }
+
+  override fun pruneSafetySnapshots(keepLatestCount: Double, promise: Promise) {
+    scope.launch {
+      try {
+        val pruned = snapshotManager.pruneSafetySnapshots(keepLatestCount.toInt())
+        promise.resolve(JSONObject().apply { put("prunedCount", pruned) }.toString())
+      } catch (t: Throwable) {
+        rejectMapped(promise, t)
+      }
+    }
+  }
+
+  override fun authenticateBiometric(reason: String, promise: Promise) {
+    val activity = reactApplicationContext.currentActivity as? FragmentActivity
+    if (activity == null) {
+      promise.reject(
+          StateprintErrorCode.OPERATION_FAILED.name,
+          "No foreground FragmentActivity available for biometric authentication.",
+      )
+      return
+    }
+    val mgr = BiometricManager.from(activity)
+    val authenticators =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+          BiometricManager.Authenticators.BIOMETRIC_STRONG or
+              BiometricManager.Authenticators.DEVICE_CREDENTIAL
+        } else {
+          BiometricManager.Authenticators.BIOMETRIC_WEAK or
+              BiometricManager.Authenticators.DEVICE_CREDENTIAL
+        }
+    val canAuth = mgr.canAuthenticate(authenticators)
+    if (canAuth != BiometricManager.BIOMETRIC_SUCCESS) {
+      promise.reject(
+          StateprintErrorCode.CAPABILITY_UNAVAILABLE.name,
+          "No device biometric or screen lock credential is enrolled (code $canAuth).",
+      )
+      return
+    }
+    activity.runOnUiThread {
+      try {
+        val executor = ContextCompat.getMainExecutor(activity)
+        val callback =
+            object : BiometricPrompt.AuthenticationCallback() {
+              override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                promise.resolve(true)
+              }
+
+              override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                promise.reject(
+                    StateprintErrorCode.OPERATION_FAILED.name,
+                    "Authentication cancelled or failed: $errString",
+                )
+              }
+            }
+        val prompt = BiometricPrompt(activity, executor, callback)
+        val info =
+            BiometricPrompt.PromptInfo.Builder()
+                .setTitle("Unlock Stateprint")
+                .setSubtitle(reason.ifBlank { "Authenticate to access snapshots and restores" })
+                .setAllowedAuthenticators(authenticators)
+                .build()
+        prompt.authenticate(info)
+      } catch (t: Throwable) {
+        rejectMapped(promise, t)
+      }
     }
   }
 

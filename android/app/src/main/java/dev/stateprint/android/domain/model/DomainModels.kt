@@ -243,6 +243,7 @@ data class PackageRecord(
     val protectedPackage: Boolean,
     val protectionReason: String? = null,
     val captureStatus: CaptureStatus,
+    val grantedDangerousPermissions: List<String> = emptyList(),
 )
 
 data class PackageInventoryPage(

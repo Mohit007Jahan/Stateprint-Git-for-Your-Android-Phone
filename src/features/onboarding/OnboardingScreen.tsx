@@ -91,6 +91,12 @@ export function OnboardingScreen({ navigation }: Props): React.JSX.Element {
           onPress={() => finish(false)}
           accessibilityLabel="Complete onboarding and open dashboard"
         />
+        <ActionButton
+          title="Read Complete User Guide"
+          variant="secondary"
+          onPress={() => navigation.navigate('UserGuide')}
+          accessibilityLabel="Open complete step-by-step user guide"
+        />
       </View>
     </ScreenContainer>
   );

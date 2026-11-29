@@ -4,6 +4,7 @@ import { stateprintBridge } from '../services/stateprintBridge';
 export const queryKeys = {
   runtimeStatus: ['runtimeStatus'] as const,
   capabilities: ['capabilities'] as const,
+  extendedTelemetry: ['extendedTelemetry'] as const,
   snapshots: (page = 0, pageSize = 50) => ['snapshots', page, pageSize] as const,
   snapshotDetail: (id: string) => ['snapshot', id] as const,
   activities: (limit = 50) => ['activities', limit] as const,
@@ -52,5 +53,13 @@ export function useInterruptedRestoresQuery() {
   return useQuery({
     queryKey: queryKeys.interruptedRestores,
     queryFn: () => stateprintBridge.getInterruptedRestoreSessions(),
+  });
+}
+
+export function useExtendedTelemetryQuery(enabled = true) {
+  return useQuery({
+    queryKey: queryKeys.extendedTelemetry,
+    queryFn: () => stateprintBridge.getExtendedTelemetry(),
+    enabled,
   });
 }

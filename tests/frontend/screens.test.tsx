@@ -3,6 +3,7 @@ import { QueryClient } from '@tanstack/react-query';
 import { fireEvent, render, waitFor } from '@testing-library/react-native';
 import { AppRoot } from '../../src/app/App';
 import NativeStateprint from '../../specs/NativeStateprint';
+import { stateprintBridge } from '../../src/services/stateprintBridge';
 import { useAppStore } from '../../src/stores/useAppStore';
 
 let testQueryClient: QueryClient;
@@ -59,10 +60,11 @@ test('validates CreateSnapshot form before navigation', async () => {
 
 test('shows ErrorStateView when runtime status fails', async () => {
   const spy = jest
-    .spyOn(NativeStateprint, 'getRuntimeStatus')
+    .spyOn(stateprintBridge, 'getRuntimeStatus')
     .mockRejectedValue({
       code: 'SHIZUKU_BINDER_DEAD',
       message: 'Binder died',
+      userFriendlyMessage: 'The Shizuku Binder connection was lost. Reconnect to Shizuku before continuing privileged operations.',
     });
 
   const { getByText } = render(<AppRoot queryClient={testQueryClient} />);
@@ -72,4 +74,26 @@ test('shows ErrorStateView when runtime status fails', async () => {
   });
 
   spy.mockRestore();
+});
+
+test('opens Complete User Guide from Dashboard and searches chapters', async () => {
+  const { getByText, getByPlaceholderText } = render(
+    <AppRoot queryClient={testQueryClient} />,
+  );
+
+  await waitFor(() => {
+    expect(getByText('Complete Step-by-Step User Guide')).toBeTruthy();
+  });
+
+  fireEvent.press(getByText('Complete Step-by-Step User Guide'));
+
+  await waitFor(() => {
+    expect(getByText('Complete Stateprint User Guide')).toBeTruthy();
+  });
+
+  fireEvent.changeText(
+    getByPlaceholderText('Search guide (e.g., Shizuku, restore, diff, export, crash)...'),
+    'spexport',
+  );
+  expect(getByText('Encrypted Export & Safe Offline Import (.spexport)')).toBeTruthy();
 });

@@ -7,21 +7,31 @@ interface AppUiState {
   readonly hydrated: boolean;
   readonly themeMode: ThemeMode;
   readonly onboardingCompleted: boolean;
+  readonly biometricLockEnabled: boolean;
+  readonly unlockedForSession: boolean;
   readonly defaultCategories: readonly SnapshotCategory[];
   readonly selectedCompareAId: string | null;
   readonly selectedCompareBId: string | null;
   hydrateFromNative: () => Promise<boolean>;
   setThemeMode: (mode: ThemeMode) => void;
   setOnboardingCompleted: (completed: boolean) => void;
+  setBiometricLockEnabled: (enabled: boolean) => void;
+  setUnlockedForSession: (unlocked: boolean) => void;
   toggleDefaultCategory: (category: SnapshotCategory) => void;
   setComparePair: (aId: string | null, bId: string | null) => void;
 }
 
-function persistPrefs(state: Pick<AppUiState, 'themeMode' | 'onboardingCompleted' | 'defaultCategories'>) {
+function persistPrefs(
+  state: Pick<
+    AppUiState,
+    'themeMode' | 'onboardingCompleted' | 'biometricLockEnabled' | 'defaultCategories'
+  >,
+) {
   stateprintBridge
     .setUiPreferences({
       themeMode: state.themeMode,
       onboardingCompleted: state.onboardingCompleted,
+      biometricLockEnabled: state.biometricLockEnabled,
       defaultCategories: state.defaultCategories,
     })
     .catch(() => {});
@@ -31,6 +41,8 @@ export const useAppStore = create<AppUiState>((set, get) => ({
   hydrated: false,
   themeMode: 'system',
   onboardingCompleted: false,
+  biometricLockEnabled: false,
+  unlockedForSession: false,
   defaultCategories: ['SYSTEM_SETTINGS', 'PACKAGES'],
   selectedCompareAId: null,
   selectedCompareBId: null,
@@ -45,6 +57,7 @@ export const useAppStore = create<AppUiState>((set, get) => ({
         hydrated: true,
         themeMode: prefs.themeMode ?? 'system',
         onboardingCompleted: Boolean(prefs.onboardingCompleted),
+        biometricLockEnabled: Boolean(prefs.biometricLockEnabled),
         defaultCategories: validCategories,
       });
       return Boolean(prefs.onboardingCompleted);
@@ -61,6 +74,11 @@ export const useAppStore = create<AppUiState>((set, get) => ({
     set({ onboardingCompleted });
     persistPrefs(get());
   },
+  setBiometricLockEnabled: (biometricLockEnabled) => {
+    set({ biometricLockEnabled, unlockedForSession: true });
+    persistPrefs(get());
+  },
+  setUnlockedForSession: (unlockedForSession) => set({ unlockedForSession }),
   toggleDefaultCategory: (category) => {
     const state = get();
     const exists = state.defaultCategories.includes(category);

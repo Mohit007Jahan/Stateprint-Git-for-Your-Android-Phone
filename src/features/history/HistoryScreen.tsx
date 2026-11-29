@@ -3,8 +3,10 @@ import { FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useFocusEffect, type CompositeScreenProps } from '@react-navigation/native';
 import type { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { useQueryClient } from '@tanstack/react-query';
 import type { MainTabParamList, RootStackParamList } from '../../app/navigation/types';
 import {
+  ActionButton,
   Card,
   EmptyStateView,
   ErrorStateView,
@@ -14,7 +16,12 @@ import {
   useSafeBottomPadding,
 } from '../../components/ui';
 import { normalizeBridgeError } from '../../constants/errors';
-import { useActivitiesQuery, useSnapshotsQuery } from '../../hooks/useStateprintQueries';
+import {
+  queryKeys,
+  useActivitiesQuery,
+  useSnapshotsQuery,
+} from '../../hooks/useStateprintQueries';
+import { stateprintBridge } from '../../services/stateprintBridge';
 import { radius, spacing, typography } from '../../theme/tokens';
 import { useAppTheme } from '../../theme/useAppTheme';
 import type { ActivityRecord, SnapshotSummary } from '../../types/stateprint';
@@ -27,7 +34,10 @@ type Props = CompositeScreenProps<
 export function HistoryScreen({ navigation }: Props): React.JSX.Element {
   const { colors } = useAppTheme();
   const bottomPad = useSafeBottomPadding(spacing.xl);
+  const queryClient = useQueryClient();
   const [mode, setMode] = useState<'lineage' | 'audit'>('lineage');
+  const [pruning, setPruning] = useState(false);
+  const [pruneMessage, setPruneMessage] = useState<string | null>(null);
   const snapshotsQuery = useSnapshotsQuery(0, 100);
   const activitiesQuery = useActivitiesQuery(100);
 
@@ -64,45 +74,78 @@ export function HistoryScreen({ navigation }: Props): React.JSX.Element {
 
   const snapshots = snapshotsQuery.data?.items ?? [];
   const activities = activitiesQuery.data?.items ?? [];
+  const safetyCount = snapshots.filter((s) => Boolean(s.createdByRestoreSessionId)).length;
+
+  const handlePruneSafety = async () => {
+    setPruning(true);
+    setPruneMessage(null);
+    try {
+      const res = await stateprintBridge.pruneSafetySnapshots(3);
+      setPruneMessage(
+        res.prunedCount > 0
+          ? `Pruned ${res.prunedCount} older pre-restore safety snapshot(s).`
+          : 'No older safety snapshots needed pruning.',
+      );
+      await queryClient.invalidateQueries({ queryKey: queryKeys.snapshots() });
+      await queryClient.invalidateQueries({ queryKey: queryKeys.activities() });
+    } catch (err) {
+      setPruneMessage(normalizeBridgeError(err).userFriendlyMessage);
+    } finally {
+      setPruning(false);
+    }
+  };
 
   const toggleBar = (
-    <View
-      style={[
-        styles.segmentBar,
-        styles.headerGap,
-        { backgroundColor: colors.surface, borderColor: colors.border },
-      ]}
-    >
-      {(
-        [
-          { id: 'lineage', label: `Snapshots (${snapshots.length})` },
-          { id: 'audit', label: `Audit Log (${activities.length})` },
-        ] as const
-      ).map((item) => {
-        const active = mode === item.id;
-        return (
-          <Pressable
-            key={item.id}
-            onPress={() => setMode(item.id)}
-            style={[
-              styles.segmentItem,
-              { backgroundColor: active ? colors.accent : 'transparent' },
-            ]}
-          >
-            <Text
+    <View style={styles.headerBlock}>
+      <View
+        style={[
+          styles.segmentBar,
+          { backgroundColor: colors.surface, borderColor: colors.border },
+        ]}
+      >
+        {(
+          [
+            { id: 'lineage', label: `Commit Tree (${snapshots.length})` },
+            { id: 'audit', label: `Audit Log (${activities.length})` },
+          ] as const
+        ).map((item) => {
+          const active = mode === item.id;
+          return (
+            <Pressable
+              key={item.id}
+              onPress={() => setMode(item.id)}
               style={[
-                typography.caption,
-                {
-                  color: active ? colors.accentText : colors.textSecondary,
-                  fontWeight: active ? '700' : '600',
-                },
+                styles.segmentItem,
+                { backgroundColor: active ? colors.accent : 'transparent' },
               ]}
             >
-              {item.label}
-            </Text>
-          </Pressable>
-        );
-      })}
+              <Text
+                style={[
+                  typography.caption,
+                  {
+                    color: active ? colors.accentText : colors.textSecondary,
+                    fontWeight: active ? '700' : '600',
+                  },
+                ]}
+              >
+                {item.label}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </View>
+
+      {mode === 'lineage' && safetyCount > 3 ? (
+        <ActionButton
+          title={pruning ? 'Pruning...' : `Prune Older Safety Snapshots (${safetyCount - 3})`}
+          variant="secondary"
+          disabled={pruning}
+          onPress={handlePruneSafety}
+        />
+      ) : null}
+      {pruneMessage ? (
+        <Text style={[typography.caption, { color: colors.accent }]}>{pruneMessage}</Text>
+      ) : null}
     </View>
   );
 
@@ -124,39 +167,86 @@ export function HistoryScreen({ navigation }: Props): React.JSX.Element {
               onAction={() => navigation.navigate('CreateSnapshot')}
             />
           }
-          renderItem={({ item: snap, index: idx }) => (
-            <Pressable
-              onPress={() => navigation.navigate('SnapshotDetail', { snapshotId: snap.id })}
-              accessibilityRole="button"
-              accessibilityLabel={`Open snapshot ${snap.name}`}
-              style={styles.itemGap}
-            >
-              <Card>
-                <View style={styles.rowBetween}>
-                  <Text style={[typography.titleSmall, { color: colors.textPrimary, flex: 1 }]}>
-                    {snap.name}
-                  </Text>
-                  <StatusBadge
-                    label={snap.complete ? 'COMPLETE' : 'INCOMPLETE'}
-                    tone={snap.complete ? 'success' : 'warning'}
+          renderItem={({ item: snap, index: idx }) => {
+            const isSafety = Boolean(snap.createdByRestoreSessionId);
+            const hasMoreBelow = idx < snapshots.length - 1;
+            return (
+              <View style={styles.graphRow}>
+                {/* Visual Git Commit Rail */}
+                <View style={styles.railCol}>
+                  <View
+                    style={[
+                      styles.railLine,
+                      { backgroundColor: idx === 0 ? 'transparent' : colors.borderStrong },
+                    ]}
+                  />
+                  <View
+                    style={[
+                      styles.commitDot,
+                      {
+                        backgroundColor: isSafety ? colors.warning : colors.accent,
+                        borderColor: colors.surface,
+                      },
+                    ]}
+                  />
+                  <View
+                    style={[
+                      styles.railLine,
+                      styles.railLineFlex,
+                      { backgroundColor: hasMoreBelow ? colors.borderStrong : 'transparent' },
+                    ]}
                   />
                 </View>
-                <Text
-                  style={[
-                    typography.caption,
-                    { color: colors.textSecondary, marginTop: spacing.xs, fontFamily: typography.monoFamily },
-                  ]}
+
+                <Pressable
+                  onPress={() => navigation.navigate('SnapshotDetail', { snapshotId: snap.id })}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Open snapshot ${snap.name}`}
+                  style={styles.graphCardWrap}
                 >
-                  #{snapshots.length - idx} · {snap.id.slice(0, 12)} · parent:{' '}
-                  {snap.parentSnapshotId ? snap.parentSnapshotId.slice(0, 12) : snap.parentStatus}
-                </Text>
-                <Text style={[typography.caption, { color: colors.textMuted, marginTop: spacing.xs }]}>
-                  {new Date(snap.createdAt).toLocaleString()}
-                  {snap.createdByRestoreSessionId ? ' · Pre-restore safety checkpoint' : ''}
-                </Text>
-              </Card>
-            </Pressable>
-          )}
+                  <Card>
+                    <View style={styles.rowBetween}>
+                      <Text style={[typography.titleSmall, { color: colors.textPrimary, flex: 1 }]}>
+                        {snap.name}
+                      </Text>
+                      <StatusBadge
+                        label={snap.complete ? 'COMPLETE' : 'INCOMPLETE'}
+                        tone={snap.complete ? 'success' : 'warning'}
+                      />
+                    </View>
+                    <Text
+                      style={[
+                        typography.caption,
+                        { color: colors.textSecondary, marginTop: spacing.xs, fontFamily: typography.monoFamily },
+                      ]}
+                    >
+                      #{snapshots.length - idx} · {snap.id.slice(0, 12)} ↳{' '}
+                      {snap.parentSnapshotId ? snap.parentSnapshotId.slice(0, 12) : snap.parentStatus}
+                    </Text>
+                    <Text style={[typography.caption, { color: colors.textMuted, marginTop: 2 }]}>
+                      {new Date(snap.createdAt).toLocaleString()}
+                      {isSafety ? ' · Safety checkpoint' : ''}
+                    </Text>
+                    <View style={styles.commitActions}>
+                      <Pressable
+                        onPress={() =>
+                          navigation.navigate('Compare', {
+                            snapshotAId: snap.id,
+                            snapshotBId: 'LIVE_DEVICE',
+                          })
+                        }
+                        style={[styles.miniPill, { borderColor: colors.borderStrong, backgroundColor: colors.surfaceElevated }]}
+                      >
+                        <Text style={[typography.caption, { color: colors.accent }]}>
+                          Compare Live
+                        </Text>
+                      </Pressable>
+                    </View>
+                  </Card>
+                </Pressable>
+              </View>
+            );
+          }}
         />
       </ScreenContainer>
     );
@@ -204,8 +294,45 @@ export function HistoryScreen({ navigation }: Props): React.JSX.Element {
 
 const styles = StyleSheet.create({
   listContent: { padding: spacing.md },
-  headerGap: { marginBottom: spacing.md },
+  headerBlock: { gap: spacing.sm, marginBottom: spacing.md },
   itemGap: { marginBottom: spacing.sm },
+  graphRow: {
+    flexDirection: 'row',
+    alignItems: 'stretch',
+  },
+  railCol: {
+    width: 24,
+    alignItems: 'center',
+  },
+  railLine: {
+    width: 2,
+    height: 18,
+  },
+  railLineFlex: {
+    flex: 1,
+  },
+  commitDot: {
+    width: 12,
+    height: 12,
+    borderRadius: 99,
+    borderWidth: 2,
+  },
+  graphCardWrap: {
+    flex: 1,
+    paddingBottom: spacing.sm,
+    paddingLeft: spacing.xs,
+  },
+  commitActions: {
+    flexDirection: 'row',
+    gap: spacing.xs,
+    marginTop: spacing.sm,
+  },
+  miniPill: {
+    borderWidth: 1,
+    borderRadius: radius.pill,
+    paddingHorizontal: spacing.sm + 2,
+    paddingVertical: 4,
+  },
   segmentBar: {
     flexDirection: 'row',
     borderRadius: radius.pill,

@@ -2,6 +2,16 @@
 
 All notable changes to **Stateprint** (`dev.stateprint.android`) are documented in this file.
 
+## [1.1.0] - 2026-11-29
+
+### Added
+- **Live Device Diff (`git status`):** Compare any saved snapshot directly against the live phone (`compareSnapshotWithLive`), cherry-pick modified allowlisted settings back to baseline (`Revert X to A`), and share formatted Markdown diff changelogs (`exportMarkdownDiff`).
+- **Silent Shizuku Auto-Connect & OS Drift Alerts:** Automatically binds `StateprintUserService` on launch/resume when permission is already granted (`ShizukuManager.autoConnectIfGranted`), plus a Dashboard banner when OS release/SDK changes relative to the latest snapshot.
+- **Extended Read-Only Inspection & Dangerous Permission Drift:** Inspects `peak_refresh_rate`, `min_refresh_rate`, `night_display_activated`, `private_dns_mode`, `show_touches`, Default Launcher/Browser/IME/Accessibility handlers (`getExtendedTelemetry`), and per-package granted dangerous permissions (`grantedDangerousPermissions`) tracked in diffs.
+- **Curated Safe Config Presets & Safety Snapshot Pruning:** Added `RestorePresetPolicy` + `RestorePlanner.buildPresetPlan` (`snappy_ui`, `balanced_default`, `comfortable_reading`) executed via `RestoreExecutor`, and `pruneSafetySnapshots` (preserving newest 3 safety checkpoints and all user snapshots).
+- **Visual Git Commit Tree & Biometric App Lock:** Added a vertical commit rail in `HistoryScreen` with `Compare Live` actions and optional `androidx.biometric:biometric:1.1.0` screen lock gate (`authenticateBiometric`).
+- **Complete 9-Chapter User Guide:** Searchable, expandable end-to-end guide ([UserGuideScreen.tsx](src/features/guide/UserGuideScreen.tsx)) covering setup through restore, exports, and troubleshooting.
+
 ## [1.0.0] - 2026-11-29
 
 ### Added

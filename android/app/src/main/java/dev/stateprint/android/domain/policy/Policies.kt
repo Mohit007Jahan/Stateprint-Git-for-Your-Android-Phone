@@ -170,6 +170,68 @@ object RestoreAllowlistPolicy {
               minNumeric = 0.0,
               maxNumeric = 15.0,
           ),
+          AllowlistedSettingSpec(
+              id = "settings.system.peak_refresh_rate",
+              label = "Peak refresh rate",
+              namespace = SettingNamespace.SYSTEM,
+              key = "peak_refresh_rate",
+              valueType = SettingValueType.FLOAT,
+              unit = "Hz",
+              minApi = 29,
+              defaultInterpretation = "60.0",
+              restoreEnabledInMvp = false,
+              minNumeric = 30.0,
+              maxNumeric = 240.0,
+          ),
+          AllowlistedSettingSpec(
+              id = "settings.system.min_refresh_rate",
+              label = "Minimum refresh rate",
+              namespace = SettingNamespace.SYSTEM,
+              key = "min_refresh_rate",
+              valueType = SettingValueType.FLOAT,
+              unit = "Hz",
+              minApi = 29,
+              defaultInterpretation = "60.0",
+              restoreEnabledInMvp = false,
+              minNumeric = 1.0,
+              maxNumeric = 240.0,
+          ),
+          AllowlistedSettingSpec(
+              id = "settings.secure.night_display_activated",
+              label = "Night Light active",
+              namespace = SettingNamespace.SECURE,
+              key = "night_display_activated",
+              valueType = SettingValueType.INTEGER,
+              unit = "flag",
+              minApi = 25,
+              defaultInterpretation = "0",
+              restoreEnabledInMvp = false,
+              allowedEnumValues = setOf("0", "1"),
+          ),
+          AllowlistedSettingSpec(
+              id = "settings.global.private_dns_mode",
+              label = "Private DNS mode",
+              namespace = SettingNamespace.GLOBAL,
+              key = "private_dns_mode",
+              valueType = SettingValueType.STRING,
+              unit = "mode",
+              minApi = 28,
+              defaultInterpretation = "opportunistic",
+              restoreEnabledInMvp = false,
+              allowedEnumValues = setOf("off", "opportunistic", "hostname"),
+          ),
+          AllowlistedSettingSpec(
+              id = "settings.system.show_touches",
+              label = "Show taps overlay",
+              namespace = SettingNamespace.SYSTEM,
+              key = "show_touches",
+              valueType = SettingValueType.INTEGER,
+              unit = "flag",
+              minApi = 24,
+              defaultInterpretation = "0",
+              restoreEnabledInMvp = false,
+              allowedEnumValues = setOf("0", "1"),
+          ),
       )
 
   private val byId = specs.associateBy { it.id }
@@ -297,4 +359,56 @@ object ProtectedPackagePolicy {
     }
     return ProtectedPackageAssessment(false, null)
   }
+}
+
+data class RestorePresetSpec(
+    val id: String,
+    val title: String,
+    val description: String,
+    val targetValuesBySettingId: Map<String, String>,
+)
+
+/**
+ * Curated safe configuration profiles strictly targeting the MVP 5-setting allowlist.
+ */
+object RestorePresetPolicy {
+  val presets: List<RestorePresetSpec> =
+      listOf(
+          RestorePresetSpec(
+              id = "snappy_ui",
+              title = "Snappy UI (0.5x Animations)",
+              description = "Sets window, transition, and animator scales to 0.5x for faster screen transitions.",
+              targetValuesBySettingId =
+                  mapOf(
+                      "settings.global.window_animation_scale" to "0.5",
+                      "settings.global.transition_animation_scale" to "0.5",
+                      "settings.global.animator_duration_scale" to "0.5",
+                  ),
+          ),
+          RestorePresetSpec(
+              id = "balanced_default",
+              title = "Stock Balanced Defaults",
+              description = "Restores 1.0x animation scales, 30s screen timeout, and 1.0x font scale.",
+              targetValuesBySettingId =
+                  mapOf(
+                      "settings.global.window_animation_scale" to "1.0",
+                      "settings.global.transition_animation_scale" to "1.0",
+                      "settings.global.animator_duration_scale" to "1.0",
+                      "settings.system.screen_off_timeout" to "30000",
+                      "settings.system.font_scale" to "1.0",
+                  ),
+          ),
+          RestorePresetSpec(
+              id = "comfortable_reading",
+              title = "Comfortable Reading",
+              description = "Sets screen timeout to 2 minutes (120000 ms) and font scale to 1.15x.",
+              targetValuesBySettingId =
+                  mapOf(
+                      "settings.system.screen_off_timeout" to "120000",
+                      "settings.system.font_scale" to "1.15",
+                  ),
+          ),
+      )
+
+  fun findById(presetId: String): RestorePresetSpec? = presets.firstOrNull { it.id == presetId }
 }

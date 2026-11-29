@@ -29,6 +29,7 @@ class ShizukuManager(
   @Volatile private var permissionDeniedExplicitly = false
   @Volatile private var requestingPermission = false
   @Volatile private var startingService = false
+  @Volatile private var userDisconnectedManually = false
   @Volatile private var lastErrorCode: StateprintErrorCode? = null
   @Volatile private var lastErrorMessage: String? = null
 
@@ -150,6 +151,7 @@ class ShizukuManager(
   }
 
   suspend fun connectUserService(): ShizukuStatus {
+    userDisconnectedManually = false
     lastErrorCode = null
     lastErrorMessage = null
     if (!binderManager.isShizukuInstalled()) {
@@ -194,7 +196,25 @@ class ShizukuManager(
     }
   }
 
+  suspend fun autoConnectIfGranted(): Boolean {
+    if (userDisconnectedManually || startingService) return false
+    if (!binderManager.isShizukuInstalled() ||
+        !binderManager.isBinderAlive() ||
+        binderManager.isUnsupportedVersion() ||
+        !permissionManager.isGranted()) {
+      return false
+    }
+    if (getConnectedServiceOrNull() != null) return true
+    return try {
+      connectUserService()
+      true
+    } catch (_: Throwable) {
+      false
+    }
+  }
+
   fun disconnectUserService(): ShizukuStatus {
+    userDisconnectedManually = true
     serviceConnector.unbind()
     val status = refreshAndEmit()
     onServiceDisconnectedEvent()

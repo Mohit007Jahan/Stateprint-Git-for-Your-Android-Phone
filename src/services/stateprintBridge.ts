@@ -8,6 +8,7 @@ import type {
   ComparisonReport,
   CreateSnapshotRequest,
   DiagnosticsReport,
+  ExtendedTelemetry,
   ImportValidationResult,
   PackageInventoryPage,
   RestorePlan,
@@ -204,23 +205,52 @@ export const stateprintBridge = {
     snapshotAId: string,
     snapshotBId: string,
   ): Promise<ComparisonReport> {
-    const raw = await callNative(() =>
-      NativeStateprint.compareSnapshots(snapshotAId, snapshotBId),
+    const raw = await callNative(
+      () => NativeStateprint.compareSnapshots(snapshotAId, snapshotBId),
+      'compareSnapshots',
     );
     return parseJsonResponse<ComparisonReport>(raw, 'compareSnapshots');
+  },
+
+  async compareSnapshotWithLive(snapshotId: string): Promise<ComparisonReport> {
+    const raw = await callNative(
+      () => NativeStateprint.compareSnapshotWithLive(snapshotId),
+      'compareSnapshotWithLive',
+    );
+    return parseJsonResponse<ComparisonReport>(raw, 'compareSnapshotWithLive');
+  },
+
+  async exportMarkdownDiff(
+    snapshotAId: string,
+    snapshotBId: string,
+  ): Promise<string> {
+    return callNative(
+      () => NativeStateprint.exportMarkdownDiff(snapshotAId, snapshotBId),
+      'exportMarkdownDiff',
+    );
   },
 
   async buildRestorePlan(
     snapshotId: string,
     selectedOperationIds: readonly string[],
   ): Promise<RestorePlan> {
-    const raw = await callNative(() =>
-      NativeStateprint.buildRestorePlan(
-        snapshotId,
-        JSON.stringify({ selectedOperationIds }),
-      ),
+    const raw = await callNative(
+      () =>
+        NativeStateprint.buildRestorePlan(
+          snapshotId,
+          JSON.stringify({ selectedOperationIds }),
+        ),
+      'buildRestorePlan',
     );
     return parseJsonResponse<RestorePlan>(raw, 'buildRestorePlan');
+  },
+
+  async buildPresetRestorePlan(presetId: string): Promise<RestorePlan> {
+    const raw = await callNative(
+      () => NativeStateprint.buildPresetRestorePlan(presetId),
+      'buildPresetRestorePlan',
+    );
+    return parseJsonResponse<RestorePlan>(raw, 'buildPresetRestorePlan');
   },
 
   async executeRestore(
@@ -290,9 +320,35 @@ export const stateprintBridge = {
     return parseJsonResponse<SnapshotSummary>(raw, 'importSnapshot');
   },
 
+  async getExtendedTelemetry(): Promise<ExtendedTelemetry> {
+    const raw = await callNative(
+      () => NativeStateprint.getExtendedTelemetry(),
+      'getExtendedTelemetry',
+    );
+    return parseJsonResponse<ExtendedTelemetry>(raw, 'getExtendedTelemetry');
+  },
+
+  async pruneSafetySnapshots(
+    keepLatestCount: number,
+  ): Promise<{ readonly prunedCount: number }> {
+    const raw = await callNative(
+      () => NativeStateprint.pruneSafetySnapshots(keepLatestCount),
+      'pruneSafetySnapshots',
+    );
+    return parseJsonResponse(raw, 'pruneSafetySnapshots');
+  },
+
+  async authenticateBiometric(reason: string): Promise<boolean> {
+    return callNative(
+      () => NativeStateprint.authenticateBiometric(reason),
+      'authenticateBiometric',
+    );
+  },
+
   async getUiPreferences(): Promise<{
     readonly themeMode: 'system' | 'light' | 'dark';
     readonly onboardingCompleted: boolean;
+    readonly biometricLockEnabled?: boolean;
     readonly defaultCategories: readonly ('SYSTEM_SETTINGS' | 'PACKAGES' | 'APP_OPS')[];
   }> {
     const raw = await callNative(() => NativeStateprint.getUiPreferences());
@@ -302,6 +358,7 @@ export const stateprintBridge = {
   async setUiPreferences(prefs: {
     readonly themeMode: 'system' | 'light' | 'dark';
     readonly onboardingCompleted: boolean;
+    readonly biometricLockEnabled?: boolean;
     readonly defaultCategories: readonly ('SYSTEM_SETTINGS' | 'PACKAGES' | 'APP_OPS')[];
   }): Promise<void> {
     await callNative(() =>

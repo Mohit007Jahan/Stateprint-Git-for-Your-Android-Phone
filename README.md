@@ -37,17 +37,17 @@ Stateprint treats your phone's inspectable system settings, current-user applica
 - Encrypted with a 256-bit Android Keystore master key (`AES/GCM/NoPadding`, hardware-generated random 96-bit IV per encryption via [SnapshotCipher](android/app/src/main/java/dev/stateprint/android/security/SnapshotCipher.kt)) inside an 8-entity versioned Room database ([StateprintDatabase](android/app/src/main/java/dev/stateprint/android/database/StateprintDatabase.kt)).
 - `android:allowBackup="false"` with explicit backup & data extraction rules excluding databases and `shared_prefs`.
 
-### 3. Deterministic Typed Diff Engine
-- [DiffEngine](android/app/src/main/java/dev/stateprint/android/diff/DiffEngine.kt) & [DiffClassifier](android/app/src/main/java/dev/stateprint/android/diff/DiffClassifier.kt) classify every record across two snapshots deterministically:
+### 3. Deterministic Typed Diff Engine, Live Phone Diff & Markdown Export
+- [DiffEngine](android/app/src/main/java/dev/stateprint/android/diff/DiffEngine.kt) & [DiffClassifier](android/app/src/main/java/dev/stateprint/android/diff/DiffClassifier.kt) classify every record deterministically:
   `ADDED` · `REMOVED` · `MODIFIED` · `UNCHANGED` · `UNSUPPORTED` · `UNKNOWN` · `NOT_CAPTURED`.
-- Side-by-side comparison screen with category filters, change filters, search, and expandable record metadata.
+- Supports **Snapshot A vs. Snapshot B** AND **Live Phone (`git status`)** comparison (`Snapshot A ↔ Current Device`), **Cherry-Pick Revert to Baseline** for modified allowlisted settings, dangerous runtime permission drift tracking, and 1-tap **Share Markdown Changelog** export.
 
-### 4. Safe Allowlisted Restore Engine
-1. **Plan & One-Time Token:** [RestorePlanner](android/app/src/main/java/dev/stateprint/android/restore/RestorePlanner.kt) checks compatibility and live device state, generating a single-use `(planId, confirmationToken)` preview.
+### 4. Safe Allowlisted Restore Engine, Curated Presets & Commit Maintenance
+1. **Plan & One-Time Token:** [RestorePlanner](android/app/src/main/java/dev/stateprint/android/restore/RestorePlanner.kt) checks compatibility and live device state, generating a single-use `(planId, confirmationToken)` preview for both snapshot restores and curated presets (`Snappy UI 0.5x`, `Balanced Stock Defaults`, `Comfortable Reading`).
 2. **Pre-Restore Safety Checkpoint:** [RestoreExecutor](android/app/src/main/java/dev/stateprint/android/restore/RestoreExecutor.kt) captures an encrypted `SYSTEM_SETTINGS` safety snapshot first — aborting before touching any setting if the checkpoint fails or is incomplete.
 3. **Optimistic Concurrency Guard:** Re-reads live normalized setting values immediately prior to writing (`__UNSET__` sentinel aware), aborting with `CONCURRENT_MODIFICATION` if changed externally.
 4. **Sequential Write + Read-Back Verification:** [RestoreVerifier](android/app/src/main/java/dev/stateprint/android/restore/RestoreVerifier.kt) verifies every write immediately after applying it.
-5. **Compensation Rollback & Recovery:** On mid-session failure, [CompensationManager](android/app/src/main/java/dev/stateprint/android/restore/CompensationManager.kt) rolls back previously applied operations in reverse order. Binder drops persist `RECOVERY_REQUIRED` so interrupted restores surface on next launch.
+5. **Compensation Rollback, Recovery & Safety Pruning:** On mid-session failure, [CompensationManager](android/app/src/main/java/dev/stateprint/android/restore/CompensationManager.kt) rolls back previously applied operations in reverse order. Binder drops persist `RECOVERY_REQUIRED`. Older pre-restore safety snapshots can be safely pruned (keeping the newest 3) while preserving all user snapshots and child lineage.
 
 ### 5. Password-Encrypted Portable Archives (`.spexport`)
 - Exports/imports via Android Storage Access Framework (`ACTION_CREATE_DOCUMENT` / `ACTION_OPEN_DOCUMENT`) without raw storage permissions.
@@ -55,10 +55,11 @@ Stateprint treats your phone's inspectable system settings, current-user applica
 - [ArchiveValidator](android/app/src/main/java/dev/stateprint/android/export/ArchiveValidator.kt) guards against oversized archives, zip bombs, path traversal (`../`), invalid schemas, and tampered checksums. Passwords are never persisted.
 - Importing saves locally **without modifying any device settings**.
 
-### 6. Built-In Problem Log & One-Tap Bug Reporting
-- [NativeDiagnosticsLog](android/app/src/main/java/dev/stateprint/android/bridge/NativeDiagnosticsLog.kt) captures rejected native calls and uncaught native thread crashes into a sanitized `stateprint_diagnostics.jsonl` ring buffer.
-- [diagnosticsRecorder.ts](src/services/diagnosticsRecorder.ts) captures JS exceptions (`ErrorUtils`), React `ErrorBoundary` render faults, and bridge rejections.
-- Accessible from **Home → Diagnostics & Problem Log**, **Settings → Problem Log & Bug Report**, or inline **Share Error Report** buttons on error banners to export/copy a sanitized plain-text report.
+### 6. Problem Log, Biometric Lock, User Guide & OS Drift Detection
+- [NativeDiagnosticsLog](android/app/src/main/java/dev/stateprint/android/bridge/NativeDiagnosticsLog.kt) + [diagnosticsRecorder.ts](src/services/diagnosticsRecorder.ts) capture native/JS errors and crashes locally with automatic password/token redaction and 1-tap `Share / Copy Full Problem Report`.
+- Optional **Biometric / Device Credential App Lock** (`androidx.biometric:1.1.0`) protects app unlock when enabled in Settings.
+- Built-in **9-Chapter Searchable User Guide** ([UserGuideScreen.tsx](src/features/guide/UserGuideScreen.tsx)) walks through setup, Shizuku UID 2000/0, snapshots, Live Diff, Restores, Presets, Exports, and Troubleshooting.
+- Automatic **OS Build Drift Banner** alerts you when Android version/patch changes relative to your latest snapshot, alongside **Silent Shizuku Auto-Connect** on resume/launch.
 
 ---
 
@@ -208,8 +209,8 @@ $env:STATEPRINT_KEY_PASSWORD = "<key-password>"
 | Suite | Scope | Verified Result |
 | :--- | :--- | :--- |
 | TypeScript (`tsc --noEmit`) | All strict TS source, TurboModule spec, and tests | **Exit `0`** |
-| Jest + RN Testing Library | 4 suites (`App`, `bridgeError`, `screens`, `compareAndRestore`) | **`4/4` suites, `8/8` tests passed** |
-| Kotlin JUnit (`testDebugUnitTest`) | 6 suites (`DomainArchitecture`, `PrivilegedAndInspection`, `SecurityAndSnapshot`, `DiffEngine`, `RestoreEngine`, `ExportImport`) | **`6/6` suites, `25/25` tests passed** |
+| Jest + RN Testing Library | 4 suites (`App`, `bridgeError`, `screens`, `compareAndRestore`) | **`4/4` suites, `9/9` tests passed** |
+| Kotlin JUnit (`testDebugUnitTest`) | 6 suites (`DomainArchitecture`, `PrivilegedAndInspection`, `SecurityAndSnapshot`, `DiffEngine`, `RestoreEngine`, `ExportImport`) | **`6/6` suites, `27/27` tests passed** |
 | Instrumentation Compile (`compileDebugAndroidTestKotlin`) | `StateprintDatabaseTest` (Room + Keystore end-to-end test) | **Compiled cleanly** |
 
 > For physical device testing steps, known host/OS limitations, and Play `QUERY_ALL_PACKAGES` disclosure notes, see [`docs/LIMITATIONS.md`](docs/LIMITATIONS.md) and [`docs/TESTING.md`](docs/TESTING.md).

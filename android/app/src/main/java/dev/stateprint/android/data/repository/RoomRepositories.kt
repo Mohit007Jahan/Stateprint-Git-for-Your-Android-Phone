@@ -180,6 +180,19 @@ class RoomSnapshotRepository(
   override suspend fun deleteSnapshot(snapshotId: String): Boolean =
       snapshotDao.deleteSnapshotPreservingChildren(snapshotId)
 
+  override suspend fun pruneSafetySnapshots(keepLatestCount: Int): Int {
+    val keep = keepLatestCount.coerceAtLeast(1)
+    val safetyIds = snapshotDao.listSafetySnapshotIdsNewestFirst()
+    val toDelete = safetyIds.drop(keep)
+    var pruned = 0
+    for (id in toDelete) {
+      if (snapshotDao.deleteSnapshotPreservingChildren(id)) {
+        pruned++
+      }
+    }
+    return pruned
+  }
+
   override fun observeSnapshots(): Flow<List<Snapshot>> =
       snapshotDao.observeAllSnapshots().map { list ->
         list.map { hydrateSnapshot(it, includePayload = false) }

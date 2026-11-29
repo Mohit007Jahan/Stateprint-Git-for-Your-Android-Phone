@@ -95,8 +95,16 @@ class DiffEngine {
     for (pkg in allPkgs) {
       val a = pkgsA[pkg]
       val b = pkgsB[pkg]
-      val valA = a?.let { "${if (it.enabled) "Enabled" else "Disabled"} (v${it.versionName}/${it.versionCode})" }
-      val valB = b?.let { "${if (it.enabled) "Enabled" else "Disabled"} (v${it.versionName}/${it.versionCode})" }
+      val permA =
+          if (a != null && a.grantedDangerousPermissions.isNotEmpty()) {
+            " [perms: ${a.grantedDangerousPermissions.joinToString(",")}]"
+          } else ""
+      val permB =
+          if (b != null && b.grantedDangerousPermissions.isNotEmpty()) {
+            " [perms: ${b.grantedDangerousPermissions.joinToString(",")}]"
+          } else ""
+      val valA = a?.let { "${if (it.enabled) "Enabled" else "Disabled"} (v${it.versionName}/${it.versionCode})$permA" }
+      val valB = b?.let { "${if (it.enabled) "Enabled" else "Disabled"} (v${it.versionName}/${it.versionCode})$permB" }
       val changeType =
           DiffClassifier.classify(
               statusA = effectiveStatus(a?.captureStatus, covPkgA),
@@ -194,5 +202,36 @@ class DiffEngine {
         summary = summary,
         entries = entries,
     )
+  }
+
+  fun formatMarkdownChangelog(report: ComparisonReport): String {
+    val sb = StringBuilder()
+    sb.appendLine("# Stateprint Diff Changelog")
+    sb.appendLine()
+    sb.appendLine("- **Baseline (A):** ${report.snapshotAName} (`${report.snapshotAId}`)")
+    sb.appendLine("- **Target (B):** ${report.snapshotBName} (`${report.snapshotBId}`)")
+    sb.appendLine("- **Identical:** ${if (report.identical) "Yes" else "No"}")
+    sb.appendLine(
+        "- **Summary:** Modified: ${report.summary.modified}, Added: ${report.summary.added}, Removed: ${report.summary.removed}, Unchanged: ${report.summary.unchanged}, Unsupported: ${report.summary.unsupported}"
+    )
+    sb.appendLine()
+    val changed =
+        report.entries.filter {
+          it.changeType != DiffChangeType.UNCHANGED
+        }
+    if (changed.isEmpty()) {
+      sb.appendLine("_No configuration differences detected._")
+    } else {
+      sb.appendLine("## Changes (${changed.size})")
+      sb.appendLine()
+      sb.appendLine("| Category | Item | Change | Before | After |")
+      sb.appendLine("| :--- | :--- | :--- | :--- | :--- |")
+      changed.forEach { e ->
+        sb.appendLine(
+            "| ${e.category.name} | `${e.label}` (`${e.recordIdentifier}`) | ${e.changeType.name} | ${e.previousValue ?: "—"} | ${e.currentValue ?: "—"} |"
+        )
+      }
+    }
+    return sb.toString().trimEnd()
   }
 }

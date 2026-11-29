@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import type { CompositeScreenProps } from '@react-navigation/native';
 import type { BottomTabScreenProps } from '@react-navigation/bottom-tabs';
@@ -29,9 +29,49 @@ type Props = CompositeScreenProps<
 export function SettingsScreen({ navigation }: Props): React.JSX.Element {
   const { colors } = useAppTheme();
   const queryClient = useQueryClient();
-  const { themeMode, setThemeMode, defaultCategories, toggleDefaultCategory } =
-    useAppStore();
+  const {
+    themeMode,
+    setThemeMode,
+    biometricLockEnabled,
+    setBiometricLockEnabled,
+    defaultCategories,
+    toggleDefaultCategory,
+  } = useAppStore();
   const problems = useJsProblems();
+  const [maintenanceStatus, setMaintenanceStatus] = useState<string | null>(null);
+
+  const handleToggleBiometric = async () => {
+    try {
+      const ok = await stateprintBridge.authenticateBiometric(
+        biometricLockEnabled
+          ? 'Verify identity to disable Stateprint app lock'
+          : 'Verify identity to enable Stateprint app lock',
+      );
+      if (ok) {
+        setBiometricLockEnabled(!biometricLockEnabled);
+      }
+    } catch (err) {
+      setMaintenanceStatus(
+        err instanceof Error ? err.message : 'Biometric authentication failed.',
+      );
+    }
+  };
+
+  const handlePruneSafety = async () => {
+    try {
+      const res = await stateprintBridge.pruneSafetySnapshots(3);
+      setMaintenanceStatus(
+        res.prunedCount > 0
+          ? `Pruned ${res.prunedCount} older pre-restore safety snapshot(s).`
+          : 'No excess safety snapshots found (kept newest 3).',
+      );
+      await queryClient.invalidateQueries({ queryKey: queryKeys.snapshots() });
+    } catch (err) {
+      setMaintenanceStatus(
+        err instanceof Error ? err.message : 'Unable to prune safety snapshots.',
+      );
+    }
+  };
 
   const handleClearData = () => {
     Alert.alert(
@@ -109,6 +149,20 @@ export function SettingsScreen({ navigation }: Props): React.JSX.Element {
       <Card>
         <KeyValueRow label="Local Encryption" value="Android Keystore AES-256-GCM" />
         <KeyValueRow label="Cloud Backup" value="Disabled (allowBackup=false)" />
+        <Pressable onPress={handleToggleBiometric} style={styles.kvRow}>
+          <Text style={[typography.body, { color: colors.textPrimary }]}>
+            Biometric / Screen Lock Gate
+          </Text>
+          <StatusBadge
+            label={biometricLockEnabled ? 'ENABLED' : 'OFF'}
+            tone={biometricLockEnabled ? 'success' : 'neutral'}
+          />
+        </Pressable>
+        {maintenanceStatus ? (
+          <Text style={[typography.caption, { color: colors.accent, marginTop: spacing.xs }]}>
+            {maintenanceStatus}
+          </Text>
+        ) : null}
         <View style={styles.actions}>
           <ActionButton
             title="Privacy & Data Policy"
@@ -139,6 +193,16 @@ export function SettingsScreen({ navigation }: Props): React.JSX.Element {
             }
             variant={problems.length > 0 ? 'primary' : 'secondary'}
             onPress={() => navigation.navigate('Diagnostics')}
+          />
+          <ActionButton
+            title="Complete App User Guide"
+            variant="secondary"
+            onPress={() => navigation.navigate('UserGuide')}
+          />
+          <ActionButton
+            title="Prune Older Safety Snapshots (Keep 3)"
+            variant="secondary"
+            onPress={handlePruneSafety}
           />
           <ActionButton
             title="About & Open-Source Licenses"

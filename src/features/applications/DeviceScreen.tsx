@@ -18,7 +18,11 @@ import {
   useSafeBottomPadding,
 } from '../../components/ui';
 import { normalizeBridgeError } from '../../constants/errors';
-import { useCapabilitiesQuery, useRuntimeStatusQuery } from '../../hooks/useStateprintQueries';
+import {
+  useCapabilitiesQuery,
+  useExtendedTelemetryQuery,
+  useRuntimeStatusQuery,
+} from '../../hooks/useStateprintQueries';
 import { stateprintBridge } from '../../services/stateprintBridge';
 import { radius, spacing, typography } from '../../theme/tokens';
 import { useAppTheme } from '../../theme/useAppTheme';
@@ -34,6 +38,7 @@ export function DeviceScreen({ navigation }: Props): React.JSX.Element {
   const bottomPad = useSafeBottomPadding(spacing.xl);
   const runtimeQuery = useRuntimeStatusQuery();
   const capQuery = useCapabilitiesQuery();
+  const telemetryQuery = useExtendedTelemetryQuery();
 
   const [tab, setTab] = useState<'capabilities' | 'settings' | 'apps'>('capabilities');
   const [liveSettings, setLiveSettings] = useState<readonly SettingRecord[]>([]);
@@ -274,6 +279,20 @@ export function DeviceScreen({ navigation }: Props): React.JSX.Element {
                   {pkg.isSystemApp ? 'System app' : 'User app'}
                   {pkg.protectedPackage ? ` · Protected (${pkg.protectionReason ?? 'core'})` : ''} · Tap to inspect read-only AppOps
                 </Text>
+                {pkg.grantedDangerousPermissions && pkg.grantedDangerousPermissions.length > 0 ? (
+                  <Text
+                    style={[
+                      typography.caption,
+                      { color: colors.info, fontFamily: typography.monoFamily, marginTop: 4 },
+                    ]}
+                  >
+                    Granted Perms ({pkg.grantedDangerousPermissions.length}):{' '}
+                    {pkg.grantedDangerousPermissions.slice(0, 5).join(', ')}
+                    {pkg.grantedDangerousPermissions.length > 5
+                      ? ` +${pkg.grantedDangerousPermissions.length - 5} more`
+                      : ''}
+                  </Text>
+                ) : null}
               </Card>
             </Pressable>
           )}
@@ -302,6 +321,39 @@ export function DeviceScreen({ navigation }: Props): React.JSX.Element {
           />
         ) : (
           <>
+            {telemetryQuery.data ? (
+              <>
+                <SectionHeader title="System Build & Default Handlers" />
+                <Card>
+                  <KeyValueRow
+                    label="Security Patch"
+                    value={telemetryQuery.data.securityPatch}
+                    mono
+                  />
+                  <KeyValueRow
+                    label="Default Launcher"
+                    value={telemetryQuery.data.defaultLauncher}
+                    mono
+                  />
+                  <KeyValueRow
+                    label="Default Browser"
+                    value={telemetryQuery.data.defaultBrowser}
+                    mono
+                  />
+                  <KeyValueRow
+                    label="Active Keyboards (IME)"
+                    value={telemetryQuery.data.enabledInputMethods}
+                    mono
+                  />
+                  <KeyValueRow
+                    label="Accessibility Services"
+                    value={telemetryQuery.data.enabledAccessibilityServices}
+                    mono
+                  />
+                </Card>
+              </>
+            ) : null}
+
             <SectionHeader
               title={`Capability Matrix (${capQuery.data.executionIdentity})`}
               rightAction={

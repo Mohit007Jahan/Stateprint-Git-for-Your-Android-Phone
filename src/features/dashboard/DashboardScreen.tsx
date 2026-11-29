@@ -18,6 +18,7 @@ import {
 } from '../../components/ui';
 import { normalizeBridgeError } from '../../constants/errors';
 import {
+  useExtendedTelemetryQuery,
   useInterruptedRestoresQuery,
   useRuntimeStatusQuery,
   useSnapshotsQuery,
@@ -37,6 +38,7 @@ export function DashboardScreen({ navigation }: Props): React.JSX.Element {
   const runtimeQuery = useRuntimeStatusQuery();
   const snapshotsQuery = useSnapshotsQuery(0, 10);
   const interruptedQuery = useInterruptedRestoresQuery();
+  const telemetryQuery = useExtendedTelemetryQuery();
   const [comparisonLabel, setComparisonLabel] = useState<string>(
     'Comparison unavailable (explicit check not run)',
   );
@@ -111,6 +113,12 @@ export function DashboardScreen({ navigation }: Props): React.JSX.Element {
   const latest = snapshots?.items[0] ?? null;
   const lastComplete = snapshots?.items.find((s) => s.complete) ?? null;
   const interrupted = interruptedQuery.data?.sessions ?? [];
+  const osDriftDetected =
+    Boolean(latest && runtime) &&
+    ((typeof latest!.deviceSdkLevel === 'number' &&
+      latest!.deviceSdkLevel !== runtime!.deviceProfile.sdkLevel) ||
+      (typeof latest!.androidRelease === 'string' &&
+        latest!.androidRelease !== runtime!.deviceProfile.androidRelease));
 
   const coverageTone =
     latest == null
@@ -144,6 +152,23 @@ export function DashboardScreen({ navigation }: Props): React.JSX.Element {
                 sessionId: interrupted[0]!.sessionId,
               })
             }
+          />
+        </Card>
+      ) : null}
+
+      {osDriftDetected ? (
+        <Card style={{ borderColor: colors.info, backgroundColor: colors.infoSubtle }}>
+          <Text style={[typography.titleSmall, { color: colors.info }]}>
+            Android OS Build Updated Since Last Snapshot
+          </Text>
+          <Text style={[typography.body, { color: colors.textPrimary, marginTop: spacing.xs }]}>
+            Device updated to Android {runtime?.deviceProfile.androidRelease} (Patch:{' '}
+            {telemetryQuery.data?.securityPatch ?? 'current'}). Capture a post-update checkpoint to track what changed.
+          </Text>
+          <ActionButton
+            title="Capture Post-Update Snapshot"
+            style={styles.mtMd}
+            onPress={() => navigation.navigate('CreateSnapshot')}
           />
         </Card>
       ) : null}
@@ -289,6 +314,19 @@ export function DashboardScreen({ navigation }: Props): React.JSX.Element {
           />
         </View>
         <ActionButton
+          title="Inspect Live Changes vs Latest Snapshot"
+          variant="secondary"
+          disabled={!latest}
+          style={styles.mtMd}
+          onPress={() =>
+            latest &&
+            navigation.navigate('Compare', {
+              snapshotAId: latest.id,
+              snapshotBId: 'LIVE_DEVICE',
+            })
+          }
+        />
+        <ActionButton
           title={
             problems.length > 0
               ? `View Problem Log (${problems.length} Issue(s) · Share)`
@@ -298,6 +336,40 @@ export function DashboardScreen({ navigation }: Props): React.JSX.Element {
           style={styles.mtMd}
           onPress={() => navigation.navigate('Diagnostics')}
         />
+        <ActionButton
+          title="Complete Step-by-Step User Guide"
+          variant="secondary"
+          style={styles.mtMd}
+          onPress={() => navigation.navigate('UserGuide')}
+        />
+      </Card>
+
+      <SectionHeader title="Curated Config Presets (Safe Allowlist)" />
+      <Card>
+        <Text style={[typography.body, { color: colors.textSecondary }]}>
+          Apply verified allowlisted settings bundles with automatic pre-restore safety snapshot, read-back verification, and compensation rollback.
+        </Text>
+        <View style={styles.presetCol}>
+          <ActionButton
+            title="Snappy UI (0.5x Animations)"
+            variant="secondary"
+            onPress={() => navigation.navigate('RestorePreview', { presetId: 'snappy_ui' })}
+          />
+          <ActionButton
+            title="Balanced Stock Defaults"
+            variant="secondary"
+            onPress={() =>
+              navigation.navigate('RestorePreview', { presetId: 'balanced_default' })
+            }
+          />
+          <ActionButton
+            title="Comfortable Reading (1.15x Font · 2m Timeout)"
+            variant="secondary"
+            onPress={() =>
+              navigation.navigate('RestorePreview', { presetId: 'comfortable_reading' })
+            }
+          />
+        </View>
       </Card>
     </ScreenContainer>
   );
@@ -332,5 +404,9 @@ const styles = StyleSheet.create({
   gridBtn: {
     flexGrow: 1,
     minWidth: '46%',
+  },
+  presetCol: {
+    gap: spacing.sm,
+    marginTop: spacing.md,
   },
 });
