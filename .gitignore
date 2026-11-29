@@ -1,0 +1,86 @@
+# OSX
+.DS_Store
+
+# Xcode
+build/
+*.pbxuser
+!default.pbxuser
+*.mode1v3
+!default.mode1v3
+*.mode2v3
+!default.mode2v3
+*.perspectivev3
+!default.perspectivev3
+xcuserdata
+*.xccheckout
+*.moved-aside
+DerivedData
+*.hmap
+*.ipa
+*.xcuserstate
+**/.xcode.env.local
+
+# Android / Gradle / IntelliJ / C++ CMake
+build/
+android/build/
+android/app/build/
+android/app/.cxx/
+android/.cxx/
+node_modules/**/android/.cxx/
+.idea/
+.gradle/
+android/.gradle/
+local.properties
+android/local.properties
+*.iml
+*.hprof
+.kotlin/
+android/.kotlin/
+android/captures/
+*.apk
+*.ap_
+*.aab
+*.dex
+
+# Keystores & Release Signing Secrets (only RN debug.keystore is exempted)
+*.keystore
+*.jks
+keystore.properties
+!android/app/debug.keystore
+.env
+.env.*
+
+# Exported User Archives & Runtime Diagnostics
+*.spexport
+*.jsonl
+android/app/build/reports/
+
+# Node.js
+node_modules/
+npm-debug.log*
+yarn-error.log*
+.metro-health-check*
+*.jsbundle
+
+# Testing & Coverage
+coverage/
+/coverage
+
+# Ruby / Pods / Bundler
+**/Pods/
+/vendor/bundle/
+.bundle/
+
+# Yarn
+.yarn/*
+!.yarn/patches
+!.yarn/plugins
+!.yarn/releases
+!.yarn/sdks
+!.yarn/versions
+
+# Logs & Scratch Files
+*.log
+hs_err_pid*.log
+tmp/
+temp/

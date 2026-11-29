@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Back layer plate (previous device state) -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M34,29L68,29C71.3,29 74,31.7 74,35L74,63C74,66.3 71.3,69 68,69L34,69C30.7,69 28,66.3 28,63L28,35C28,31.7 30.7,29 34,29Z"
+        android:strokeAlpha="0.72"
+        android:strokeColor="#38BDF8"
+        android:strokeWidth="2.6" />
+
+    <!-- Subtle glowing fill on back layer -->
+    <path
+        android:fillAlpha="0.16"
+        android:fillColor="#38BDF8"
+        android:pathData="M34,29L68,29C71.3,29 74,31.7 74,35L74,63C74,66.3 71.3,69 68,69L34,69C30.7,69 28,66.3 28,63L28,35C28,31.7 30.7,29 34,29Z" />
+
+    <!-- Front layer plate (current verified snapshot state) -->
+    <path
+        android:pathData="M40,38L74,38C77.3,38 80,40.7 80,44L80,73C80,76.3 77.3,79 74,79L40,79C36.7,79 34,76.3 34,73L34,44C34,40.7 36.7,38 40,38Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="80"
+                android:endY="79"
+                android:startX="34"
+                android:startY="38"
+                android:type="linear">
+                <item android:color="#FF1E3A8A" android:offset="0.0" />
+                <item android:color="#FF2563EB" android:offset="0.6" />
+                <item android:color="#FF0EA5E9" android:offset="1.0" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M40,38L74,38C77.3,38 80,40.7 80,44L80,73C80,76.3 77.3,79 74,79L40,79C36.7,79 34,76.3 34,73L34,44C34,40.7 36.7,38 40,38Z"
+        android:strokeColor="#E0F2FE"
+        android:strokeWidth="2.4" />
+
+    <!-- Git commit & fingerprint biometric arcs inside front plate -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M47,58.5A10,10 0 1,1 67,58.5"
+        android:strokeColor="#F8FAFC"
+        android:strokeLineCap="round"
+        android:strokeWidth="2.4" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M51,58.5A6,6 0 1,1 63,58.5L63,65"
+        android:strokeColor="#BAE6FD"
+        android:strokeLineCap="round"
+        android:strokeWidth="2.2" />
+    <!-- Central commit spine & node -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M57,44L57,72"
+        android:strokeAlpha="0.85"
+        android:strokeColor="#F8FAFC"
+        android:strokeLineCap="round"
+        android:strokeWidth="2.2" />
+    <path
+        android:fillColor="#10B981"
+        android:pathData="M57,54a4.2,4.2 0 1,0 0,8.4a4.2,4.2 0 1,0 0,-8.4z" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M57,54a4.2,4.2 0 1,0 0,8.4a4.2,4.2 0 1,0 0,-8.4z"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="1.6" />
+</vector>

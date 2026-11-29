@@ -1,0 +1,187 @@
+================================================================================
+STATEPRINT — PROFESSIONAL TECHNICAL ARCHITECTURE BLUEPRINT (pro_arch.txt)
+Application ID: dev.stateprint.android
+Version: Phase 0 Baseline (synchronized across implementation phases)
+================================================================================
+
+1. SYSTEM MODULE LIST
+--------------------------------------------------------------------------------
+Frontend (TypeScript / React Native 0.88.1):
+  - specs/NativeStateprint.ts         : TurboModule Codegen specification
+  - src/app/App.tsx                   : Root providers (QueryClient, Theme, SafeArea)
+  - src/app/navigation/               : 5-tab + stack navigators
+  - src/features/onboarding/          : Onboarding flow & privacy/Shizuku education
+  - src/features/connection/          : Shizuku status, permission, troubleshooting
+  - src/features/dashboard/           : Home dashboard & quick actions
+  - src/features/snapshots/           : Create snapshot, capture progress, details
+  - src/features/history/             : Chronological Git-like lineage timeline
+  - src/features/comparison/          : Typed diff browser & record inspector
+  - src/features/restore/             : Restore planner, preview, executor, report
+  - src/features/applications/        : Paginated installed package inventory
+  - src/features/appops/              : Read-only AppOps inspector
+  - src/features/export/              : Password-encrypted export & import screens
+  - src/features/settings/            : Appearance, defaults, privacy, diagnostics, about
+  - src/services/                     : Typed bridge facade & event subscription manager
+  - src/stores/                       : Zustand UI/navigation/session stores
+  - src/theme/                        : Design tokens (colors, 8pt spacing, typography)
+  - src/types/                        : Strict TypeScript domain & error contracts
+
+Native Bridge (android/app/src/main/java/dev/stateprint/bridge/):
+  - NativeStateprintModule.kt         : TurboModule implementation extending NativeStateprintSpec
+  - NativeStateprintPackage.kt        : BaseReactPackage registering TurboModule
+  - StateprintEventEmitter.kt         : Throttled lifecycle & progress event emitter
+
+Application Facade & Domain (dev/stateprint/domain/):
+  - StateprintFacade                  : Single entry point called by NativeStateprintModule
+  - model/                            : Snapshot, DeviceProfile, Capability, SettingRecord,
+                                        PackageRecord, AppOpRecord, DiffEntry, RestorePlan,
+                                        RestoreSession, RestoreOperation, ActivityRecord
+  - repository/                       : SnapshotRepository, HistoryRepository, RestoreRepository
+  - usecase/                          : CreateSnapshot, CompareSnapshots, PlanRestore,
+                                        ExecuteRestore, ExportSnapshot, ImportSnapshot
+  - validation/                       : Parameter, setting range, archive validation
+  - policy/                           : ProtectedPackagePolicy, RestoreAllowlistPolicy
+
+Shizuku Integration (dev/stateprint/shizuku/):
+  - ShizukuManager.kt                 : 14-state machine, Sui support, health checks
+  - ShizukuPermissionManager.kt       : Permission check/request & callback listener
+  - ShizukuBinderManager.kt           : Binder received/dead listeners & server version
+  - UserServiceConnector.kt           : UserServiceArgs binding/unbinding & recovery
+  - PrivilegeInspector.kt             : UID inspection (2000 shell vs 0 root vs app)
+
+Privileged Layer (dev/stateprint/privileged/):
+  - aidl/IStateprintUserService.aidl  : Narrow explicit AIDL interface + destroy()
+  - StateprintUserService.kt          : Privileged service running in :privileged process
+  - PrivilegedServiceController.kt    : Request validation & cursor/timeout orchestration
+  - CapabilityDetector.kt             : Live per-operation capability probes
+  - SystemSettingsBackend.kt          : Allowlisted global/system settings read/write/verify
+  - PackageInspectionBackend.kt       : Paginated current-user package metadata reader
+  - AppOpsBackend.kt                  : Read-only AppOps mode reader
+  - SafeOperationRegistry.kt          : Fixed allowlist of operationIds & bounds
+  - SafeCommandExecutor.kt            : Fixed ProcessBuilder argument-array runner + timeout
+  - OperationResult.kt                : Structured operation result & error DTOs
+
+Database & Local Data (dev/stateprint/database/ & data/):
+  - StateprintDatabase.kt             : Room DB (non-destructive versioned migrations)
+  - entity/                           : SnapshotEntity, SnapshotCategoryEntity,
+                                        SnapshotPayloadEntity, SnapshotTagEntity,
+                                        RestoreSessionEntity, RestoreOperationEntity,
+                                        ActivityEntity, DeviceProfileEntity
+  - dao/                              : SnapshotDao, RestoreDao, ActivityDao, DeviceProfileDao
+  - mapper/, serialization/, local/   : Domain <-> Entity mappers & deterministic JSON
+
+Security & Encryption (dev/stateprint/security/):
+  - KeystoreManager.kt                : Android Keystore AES-256-GCM key lifecycle
+  - SnapshotCipher.kt                 : Per-operation 12-byte SecureRandom IV AES-GCM
+  - ExportCipher.kt                   : PBKDF2-HMAC-SHA256 + AES-GCM for portable exports
+  - SensitiveDataFilter.kt            : Strict field allowlist & PII/credential rejection
+
+Snapshot, Diff, Restore, Export Engines:
+  - snapshot/                         : SnapshotCollector, SnapshotManager, SnapshotValidator,
+                                        SnapshotSerializer (canonical), SnapshotHasher (SHA-256)
+  - diff/                             : DiffEngine, DiffClassifier, DiffModels
+  - restore/                          : RestorePlanner, RestoreExecutor, RestoreValidator,
+                                        RestoreVerifier, CompensationManager, RestoreModels
+  - export/                           : ExportManager, ImportManager, ArchiveValidator
+
+2. AIDL LOGICAL CONTRACT (IStateprintUserService.aidl)
+--------------------------------------------------------------------------------
+  String getRuntimeInfo();
+  String getCapabilities();
+  String inspectSystemSettings(String category, String cursor);
+  String inspectPackages(String cursor, int pageSize);
+  String inspectAppOps(String packageName);
+  String applyAllowedSetting(String operationId, String value, String expectedCurrentValue);
+  String verifyOperation(String operationId, String expectedValue);
+  String cancelOperation(String operationId);
+  void destroy() = 16777114; // Shizuku destroy transaction (System.exit(0))
+
+  Rules:
+  - All complex responses are versioned JSON strings (schemaVersion field).
+  - Package inventory is cursor-paginated to keep Binder transactions small.
+  - No generic shell execution method exists anywhere in AIDL or TurboModule.
+
+3. NATIVE MODULE CONTRACT (specs/NativeStateprint.ts)
+--------------------------------------------------------------------------------
+  Methods (Promise-based, returning typed values or versioned JSON):
+    getRuntimeStatus(), requestShizukuPermission(), connectPrivilegedService(),
+    disconnectPrivilegedService(), getCapabilityReport(),
+    inspectSystemSettings(categoryId), inspectPackages(pageToken, pageSize),
+    inspectAppOps(packageName),
+    createSnapshot(requestJson), getSnapshot(snapshotId),
+    listSnapshots(page, pageSize), renameSnapshot(snapshotId, newName),
+    deleteSnapshot(snapshotId),
+    compareSnapshots(snapshotAId, snapshotBId),
+    buildRestorePlan(snapshotId, selectionJson),
+    executeRestore(planId, confirmationToken), getRestoreReport(sessionId),
+    cancelOperation(operationId),
+    exportSnapshot(snapshotId, destinationUri, password),
+    validateImport(uri), importSnapshot(uri, password)
+
+  Machine-Readable Error Codes:
+    SHIZUKU_NOT_INSTALLED, SHIZUKU_NOT_RUNNING, SHIZUKU_PERMISSION_DENIED,
+    SHIZUKU_BINDER_DEAD, USER_SERVICE_UNAVAILABLE, PRIVILEGE_INSUFFICIENT,
+    CAPABILITY_UNAVAILABLE, UNSUPPORTED_ANDROID_VERSION, OEM_RESTRICTION,
+    INVALID_ARGUMENT, VALIDATION_FAILED, CONCURRENT_MODIFICATION,
+    OPERATION_TIMEOUT, OPERATION_FAILED, VERIFICATION_FAILED,
+    ENCRYPTION_ERROR, DATABASE_ERROR, IMPORT_INVALID,
+    RESTORE_INTERRUPTED, ROLLBACK_INCOMPLETE
+
+  Events:
+    ShizukuStatusChanged, PrivilegedServiceConnected, PrivilegedServiceDisconnected,
+    CaptureProgress, RestoreProgress, RestoreOperationCompleted, RestoreInterrupted
+
+4. DATA FLOW & WORKFLOWS
+--------------------------------------------------------------------------------
+  Snapshot Capture:
+    UI -> CreateSnapshotUseCase -> PrivilegedServiceController (per-category) ->
+    Normalize -> SensitiveDataFilter -> Coverage calc -> Canonical JSON ->
+    SHA-256 hash -> SnapshotCipher (AES-GCM) -> Room transaction -> ActivityEntity
+
+  Diff Algorithm:
+    Load & decrypt Snapshot A & B -> Verify SHA-256 -> Normalize typed records by
+    (category, recordIdentifier) -> Classify ADDED/REMOVED/MODIFIED/UNCHANGED/
+    UNSUPPORTED/UNKNOWN/NOT_CAPTURED -> Attach restorable flag & policy warnings.
+
+  Safe Restore Algorithm:
+    Plan (read current + target + capability + compatibility) ->
+    Show Preview & require explicit confirmationToken ->
+    Create & verify Pre-Restore Safety Snapshot (abort if fails) ->
+    For each selected operation (idempotent operationId):
+      Read current -> Assert == plannedCurrent (else CONCURRENT_MODIFICATION) ->
+      Apply via AIDL -> Read back & verify == target -> Persist RestoreOperationEntity ->
+    On failure/disconnect:
+      Halt immediately -> Attempt reverse compensation of completed ops ->
+      Read back compensated values -> Mark COMPLETED / PARTIALLY_COMPLETED /
+      COMPENSATED / COMPENSATION_FAILED / RESTORE_INTERRUPTED -> Persist report.
+
+5. DATABASE SCHEMA (8 Room Entities)
+--------------------------------------------------------------------------------
+  1. DeviceProfileEntity   (id, manufacturer, model, product, androidRelease, sdkLevel, sig)
+  2. SnapshotEntity        (id, name, description, createdAt, parentSnapshotId,
+                            parentStatus, deviceProfileId, schemaVersion, appVersion,
+                            coverageStatus, snapshotHash, payloadId, createdByRestoreId)
+  3. SnapshotCategoryEntity(id, snapshotId, category, captureStatus, recordCount,
+                            categoryHash, errorCode, message)
+  4. SnapshotPayloadEntity (id, cipherAlgorithm, ivBase64, ciphertextBlob, payloadSha256)
+  5. SnapshotTagEntity     (id, snapshotId, tag, createdAt)
+  6. RestoreSessionEntity  (id, targetSnapshotId, safetySnapshotId, status, startedAt,
+                            completedAt, summaryJson)
+  7. RestoreOperationEntity(id, sessionId, settingKey, operationId, previousValue,
+                            targetValue, finalValue, privilegeUid, executionResult,
+                            verificationResult, compensationResult, errorCode, updatedAt)
+  8. ActivityEntity        (id, timestamp, type, title, detailsJson, relatedSnapshotId,
+                            relatedSessionId, status)
+
+  Deletion Rule: Deleting a parent snapshot preserves children and marks their
+  parentStatus = PARENT_UNAVAILABLE (or re-parents only on explicit validated action).
+
+6. BUILD, TESTING & EXTENSION POINTS
+--------------------------------------------------------------------------------
+  Build: React Native 0.88.1 New Architecture + Gradle + KSP + R8 release shrinker.
+  Tests: Jest + RNTL (TS), JUnit + CoroutinesTest (Kotlin domain/diff/restore/crypto),
+         Android Instrumentation (Room migrations, Keystore, Shizuku lifecycle),
+         FakePrivilegedBackend for deterministic CI tests without Shizuku daemon.
+  Extension Points: SafeOperationRegistry adapter entries, OEM capability probes,
+                    new snapshot category collectors, export schema v2+ migrators.
+================================================================================
