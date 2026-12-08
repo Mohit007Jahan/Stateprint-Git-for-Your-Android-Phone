@@ -175,13 +175,3 @@ Snapshot, Diff, Restore, Export Engines:
 
   Deletion Rule: Deleting a parent snapshot preserves children and marks their
   parentStatus = PARENT_UNAVAILABLE (or re-parents only on explicit validated action).
-
-6. BUILD, TESTING & EXTENSION POINTS
---------------------------------------------------------------------------------
-  Build: React Native 0.88.1 New Architecture + Gradle + KSP + R8 release shrinker.
-  Tests: Jest + RNTL (TS), JUnit + CoroutinesTest (Kotlin domain/diff/restore/crypto),
-         Android Instrumentation (Room migrations, Keystore, Shizuku lifecycle),
-         FakePrivilegedBackend for deterministic CI tests without Shizuku daemon.
-  Extension Points: SafeOperationRegistry adapter entries, OEM capability probes,
-                    new snapshot category collectors, export schema v2+ migrators.
-================================================================================
